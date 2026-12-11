@@ -71,7 +71,6 @@ public sealed partial class ServerFactory : WebApplicationFactory<Program>
             };
             configured = configured with { TimeProvider = factory.Clock };
             factory.OptionsOverride = configured;
-            System.IO.File.AppendAllText(@"C:\Users\JANDRIEL\AppData\Local\Temp\cloudmodz-hook.txt", "hook applied dev=" + configured.IsDevelopment + " secret=" + System.Text.Encoding.UTF8.GetString(configured.ChecksumSecret).Substring(0, 8) + " clock=" + configured.TimeProvider.GetUtcNow().ToString("O") + Environment.NewLine);
             return configured;
         };
     }

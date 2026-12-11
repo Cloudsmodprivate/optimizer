@@ -103,6 +103,9 @@ Decisiones que condicionan el resto del diseño:
 3. En *Crea tu cuenta*: usuario, contraseña y la key `CKU-…` que te haya entregado el owner.
 4. En los siguientes arranques solo se piden usuario y contraseña.
 
+La URL del servidor se configura en **Ajustes → Servidor de licencias**. Si se deja vacía se usa
+`http://localhost:5080`, válido solo para desarrollo; en producción debe ser la URL HTTPS del servidor.
+
 Si el servidor no está accesible, la aplicación permite el **modo sin conexión** únicamente con las
 keys antiguas `CMZ1` y durante una ventana de gracia desde la última validación correcta.
 
@@ -146,7 +149,8 @@ Variables imprescindibles fuera de desarrollo:
 | `CLOUDMODZ_GITHUB_TOKEN` | Token fine-grained de solo lectura del repositorio privado |
 | `CLOUDMODZ_DATA_DIR` | Carpeta de `cloudmodz.db` |
 
-Panel del owner: `/admin` del propio servidor (keys, usuarios, versiones, política de actualización).
+Panel del owner: `/admin/` del propio servidor (keys, usuarios, versiones, política de actualización y
+verificación del repositorio de GitHub).
 
 Lista completa de endpoints, códigos de error y publicación en [`server/README.md`](server/README.md).
 
@@ -178,11 +182,11 @@ dotnet build CloudModzOptimizer.slnx -c Release -v q --nologo
 # Pruebas del cliente (59)
 dotnet run --project src/CloudModz.Tests -c Release --no-build
 
-# Pruebas del servidor (103)
+# Pruebas del servidor (110)
 dotnet test server/CloudModz.Server.Tests -c Release --nologo
 ```
 
-Estado actual: **0 avisos**, **59/59** pruebas del cliente y **103/103** del servidor.
+Estado actual: **0 avisos**, **59/59** pruebas del cliente y **110/110** del servidor.
 
 Toda la secuencia, con publicación incluida:
 

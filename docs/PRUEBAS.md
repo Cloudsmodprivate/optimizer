@@ -4,8 +4,8 @@ Equipo de pruebas: **Windows 11 build 26200 (25H2), x64, sesión de administrado
 AMD Ryzen 5 5500 (6 núcleos / 12 hilos) · NVIDIA GeForce RTX 3050 4 GB, driver 32.0.16.2147 ·
 15,87 GB DDR4 3200 · ASRock A520M-HDV · Samsung SSD 980 PRO 1 TB · ~108 GB libres de 930 GB.
 
-Ejecutable probado: `dist\CloudModzOptimizer.exe` (66.131.139 bytes, autocontenido, `asInvoker`, sin consola).
-SHA-256: `66A044AB0D4AB5C0D5158281A74C8BAE747D0CA2B615FC998BE1D81E3B41D176`.
+Ejecutable probado: `dist\CloudModzOptimizer.exe` (66.281.236 bytes, autocontenido, `asInvoker`, sin consola).
+SHA-256: `0C9DFAF8D73A6436F94D05B68FFAA9403D85655F3E67C3663D189F5A1635F29D`.
 
 ## Compilación y publicación
 
@@ -43,7 +43,7 @@ SHA-256: `66A044AB0D4AB5C0D5158281A74C8BAE747D0CA2B615FC998BE1D81E3B41D176`.
 | Benchmark: la comparación distingue mejora y regresión | Más Mops/s = mejora; más latencia = regresión |
 | Benchmark: mide datos reales del equipo | 7 métricas medidas, todas positivas |
 | Benchmark: guarda y recupera mediciones | Correcto |
-| CKU: una key generada se valida y conserva su identificador | Correcto; 17 símbolos y checksum de 3 |
+| CKU: una key generada se valida y conserva su identificador | Correcto; 19 símbolos aleatorios, checksum de 1 |
 | CKU: un carácter alterado rompe la suma de comprobación | Rechazo por `BadChecksum` |
 | CKU: longitud, prefijo y alfabeto se comprueban | Rechazo con su motivo |
 | CKU: mayúsculas, minúsculas y guiones se normalizan | Misma key canónica |
@@ -72,8 +72,10 @@ SHA-256: `66A044AB0D4AB5C0D5158281A74C8BAE747D0CA2B615FC998BE1D81E3B41D176`.
 | Cuentas: la key semanal caduca a los 7 días y se puede renovar | La renovación añade 7 días |
 | Cuentas: un archivo dañado no se sobrescribe | Error de almacén y archivo original intacto |
 
-**Resultado: 58 de 58 pruebas correctas en 1,5 s.** Ninguna prueba abre ventanas ni usa red: los
+**Resultado: 59 de 59 pruebas correctas en 88,5 s.** Ninguna prueba abre ventanas ni usa red: los
 clientes HTTP y del servidor de licencias se sustituyen por dobles en `TestingDoubles.cs`.
+
+Servidor: `dotnet test server\CloudModz.Server.Tests -c Release` → **110/110** pruebas correctas en 9 s.
 
 ## Verificación sin abrir ventanas
 
@@ -81,7 +83,7 @@ clientes HTTP y del servidor de licencias se sustituyen por dobles en `TestingDo
 |---|---|
 | `--catalog docs\biblioteca.csv` | 423 líneas (cabecera + 422 ajustes), CSV UTF-8 con BOM |
 | `--bench docs\benchmark-base.txt` | 7 métricas medidas y 1 no disponible, guardadas en el historial local |
-| `--render docs\capturas` | **19 PNG**: 17 secciones a 1380×860, acceso a 1000×700 y overlay |
+| `--render docs\capturas` | **20 PNG**: 17 secciones a 1380×860, acceso a 1000×700, actualizador y overlay |
 | `--diagnose` | Escribe `diagnostico.txt` junto al EXE, sin abrir ventanas; código de salida 0 |
 
 Las capturas se generan dibujando la interfaz fuera de pantalla, sin abrir ventanas, para poder

@@ -149,8 +149,8 @@ public sealed record ServerOptions
             GitHubDefaultBranch = ReadString(configuration, "CLOUDMODZ_GITHUB_DEFAULT_BRANCH")
                 ?? configuration["CloudModz:GitHub:DefaultBranch"]
                 ?? "main",
-            GitHubRepositoryWhitelist = ParseWhitelist(
-                ReadString(configuration, "CLOUDMODZ_GITHUB_WHITELIST") ?? configuration["CloudModz:GitHub:RepositoryWhitelist"]),
+            GitHubRepositoryWhitelist = WithOfficialRepository(ParseWhitelist(
+                ReadString(configuration, "CLOUDMODZ_GITHUB_WHITELIST") ?? configuration["CloudModz:GitHub:RepositoryWhitelist"])),
             OwnerUserName = ReadString(configuration, "CLOUDMODZ_OWNER_USER"),
             OwnerPassword = ReadString(configuration, "CLOUDMODZ_OWNER_PASSWORD"),
             RateLimit = RateLimitOptions.FromConfiguration(configuration)
@@ -209,6 +209,17 @@ public sealed record ServerOptions
             .Select(item => item.ToLowerInvariant())
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+    }
+
+    /// <summary>
+    /// Whitelist efectiva: el repositorio oficial se añade siempre (unión, nunca reemplazo) para que ni la
+    /// configuración ni una base de datos vacía puedan dejarlo fuera.
+    /// </summary>
+    public static IReadOnlyList<string> WithOfficialRepository(IReadOnlyList<string> configured)
+    {
+        var result = new List<string> { OfficialRepository.ToLowerInvariant() };
+        result.AddRange(configured.Where(item => !item.Equals(OfficialRepository, StringComparison.OrdinalIgnoreCase)));
+        return result;
     }
 }
 

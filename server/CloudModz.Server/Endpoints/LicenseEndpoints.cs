@@ -24,6 +24,7 @@ public static class LicenseEndpoints
         group.MapPost("/version-policy/report", ReportAsync).RequireRateLimiting(RateLimitPolicies.Api);
 
         app.MapGet("/api/v1/gateway/github", GatewayAsync).WithTags("Cliente").RequireRateLimiting(RateLimitPolicies.Api);
+        app.MapGet("/api/v1/github/releases", ReleasesAsync).WithTags("Cliente").RequireRateLimiting(RateLimitPolicies.Api);
         app.MapGet("/api/v1/downloads/{token}", DownloadAsync).WithTags("Cliente").RequireRateLimiting(RateLimitPolicies.Api);
     }
 
@@ -243,11 +244,19 @@ public static class LicenseEndpoints
     private static async Task<IResult> GatewayAsync(HttpContext context, string? url, string? currentVersion, GitHubService gitHub,
         UpdatePolicyService policy, DownloadTokenService tokens, CancellationToken ct)
     {
-        var repository = string.IsNullOrWhiteSpace(url) ? "https://github.com/" + ServerOptions.OfficialRepository : url;
+        // Sin `url` se consulta el repositorio oficial; cualquier otro debe estar en la whitelist efectiva
+        // (el oficial siempre lo está) o se responde igual que un repositorio inexistente desde el gateway.
+        var repository = string.IsNullOrWhiteSpace(url) ? GitHubService.OfficialRepositoryUrl : url.Trim();
+        if (!GitHubService.TryNormalize(repository, out var owner, out var repoName, out var urlError))
+            return ApiErrors.BadRequest(context, "INVALID_GITHUB_URL", urlError);
+        if (!gitHub.IsConfiguredRepository(owner, repoName))
+            return ApiErrors.NotFound(context, "REPOSITORY_NOT_FOUND",
+                "Ese repositorio no está en la whitelist del servidor. Solo se consulta el repositorio oficial.");
+
         var releases = await gitHub.GetReleasesAsync(repository, currentVersion, ct).ConfigureAwait(false);
         if (!releases.Ok || releases.Value is null) return releases.ToHttpResult(context);
 
-        var repo = await gitHub.GetRepositoryAsync(repository, ct).ConfigureAwait(false);
+        var repoInfo = await gitHub.GetRepositoryAsync(repository, ct).ConfigureAwait(false);
         var latest = releases.Value.Latest;
         var state = await policy.LoadPolicyAsync(ct).ConfigureAwait(false);
         var version = policy.Evaluate(state, currentVersion);
@@ -282,7 +291,7 @@ public static class LicenseEndpoints
             repository = new
             {
                 fullName = releases.Value.FullName,
-                @private = repo.Value?.Private ?? false,
+                @private = repoInfo.Value?.Private ?? false,
                 verified = releases.Value.RepositoryVerified,
                 whitelisted = releases.Value.RepositoryWhitelisted
             },
@@ -298,6 +307,68 @@ public static class LicenseEndpoints
             downloadUrl = first,
             versionPolicy = PolicyPayload(version)
         });
+    }
+
+    /// <summary>
+    /// Proxy compatible con la API de releases de GitHub que consume el cliente. Devuelve la última release
+    /// publicada con los assets reescritos a descargas firmadas del servidor, de modo que un repositorio
+    /// privado funcione sin exponer el token.
+    /// </summary>
+    private static async Task<IResult> ReleasesAsync(HttpContext context, string? url, string? currentVersion,
+        GitHubService gitHub, DownloadTokenService tokens, CancellationToken ct)
+    {
+        var repository = string.IsNullOrWhiteSpace(url) ? GitHubService.OfficialRepositoryUrl : url.Trim();
+        if (!GitHubService.TryNormalize(repository, out var owner, out var repoName, out var urlError))
+            return ApiErrors.BadRequest(context, "INVALID_GITHUB_URL", urlError);
+        if (!gitHub.IsConfiguredRepository(owner, repoName))
+            return ApiErrors.NotFound(context, "REPOSITORY_NOT_FOUND",
+                "Ese repositorio no está en la whitelist del servidor. Solo se consulta el repositorio oficial.");
+
+        var releases = await gitHub.GetReleasesAsync(repository, currentVersion, ct).ConfigureAwait(false);
+        if (!releases.Ok || releases.Value is null) return releases.ToHttpResult(context);
+
+        var latest = releases.Value.Latest;
+        var items = new List<object>();
+        if (latest is not null)
+        {
+            var sums = await gitHub.GetChecksumManifestAsync(releases.Value.FullName, latest.Version, ct).ConfigureAwait(false);
+            var baseUrl = $"{context.Request.Scheme}://{context.Request.Host}";
+            var assets = new List<object>();
+            var body = latest.Body ?? string.Empty;
+
+            foreach (var asset in latest.Assets)
+            {
+                var sha256 = GitHubService.FindSha256(latest.Body, sums, asset.Name);
+                if (!string.IsNullOrWhiteSpace(sha256) && !body.Contains("SHA256:", StringComparison.OrdinalIgnoreCase))
+                    body = body.TrimEnd() + $"\n\nSHA256: {sha256}";
+
+                var downloadPath = tokens.Create("/api/v1/downloads/{token}", new DownloadTicket(
+                    releases.Value.FullName, asset.Name, asset.Size, sha256));
+
+                assets.Add(new
+                {
+                    name = asset.Name,
+                    size = asset.Size,
+                    content_type = asset.ContentType,
+                    browser_download_url = baseUrl + downloadPath,
+                    digest = string.IsNullOrWhiteSpace(sha256) ? null : "sha256:" + sha256
+                });
+            }
+
+            items.Add(new
+            {
+                tag_name = "v" + latest.Version,
+                name = latest.Name,
+                body,
+                draft = false,
+                prerelease = latest.IsPrerelease,
+                published_at = latest.PublishedUtc,
+                html_url = latest.Url,
+                assets
+            });
+        }
+
+        return Results.Json(new { releases = items, isNewer = releases.Value.IsNewer });
     }
 
     /// <summary>

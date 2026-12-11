@@ -1,9 +1,9 @@
 # Estado del proyecto
 
-Última actualización: compilación Release con **0 errores y 0 advertencias**, **58 de 58 pruebas**
-automatizadas correctas en 1,5 s y ejecutable portable verificado con `--catalog`, `--bench`, `--render`
-y `--diagnose`. Las capturas finales son **19 PNG a 1380×860** (17 secciones + acceso + overlay) y el
-EXE publicado mide **66.131.139 bytes (63,07 MB)**, SHA-256 `66A044AB0D4AB5C0D5158281A74C8BAE747D0CA2B615FC998BE1D81E3B41D176`.
+Última actualización: compilación Release con **0 errores y 0 advertencias**, **59 de 59 pruebas**
+del cliente y **110 de 110** del servidor correctas, y ejecutable portable verificado con `--catalog`,
+`--bench`, `--render` y `--diagnose`. Las capturas finales son **20 PNG** (18 secciones + acceso + overlay) y
+el EXE publicado mide **66.281.236 bytes (63,21 MB)**, SHA-256 `0C9DFAF8D73A6436F94D05B68FFAA9403D85655F3E67C3663D189F5A1635F29D`.
 
 ## Terminado y verificado en ejecución
 
@@ -27,12 +27,12 @@ EXE publicado mide **66.131.139 bytes (63,07 MB)**, SHA-256 `66A044AB0D4AB5C0D51
 | Arranque | Terminado | Acceso previo, splash con progreso real, etapas en `startup.json`, fallo controlado con informe y mensaje. `startup.log` registra OS, argumentos, resultado del login y excepciones; `--diagnose` genera `diagnostico.txt` sin abrir ventanas. La medición en vivo requiere abrir la app con normalidad; la verificación automática no genera ese informe. |
 | Historial | Terminado | Operación, fecha, valores, resultado, error y reversión; restauración desde la propia pantalla |
 | Actualizaciones | Terminado | Sección **Cloud Modz Updater** (ruta 17): releases reales de GitHub con proxy del servidor, SemVer, descarga reanudable, SHA-256, Authenticode y FileVersion, copia de seguridad, `CloudModzUpdater.exe` y restauración |
-| Interfaz WPF | Terminado | Shell propio, **17 secciones + acceso + overlay**, tema único y capturas generadas por el propio ejecutable |
+| Interfaz WPF | Terminado | Shell propio, **18 secciones + acceso + overlay**, tema único y capturas generadas por el propio ejecutable |
 | Diseño visual | Terminado | Negro/carbón, azul eléctrico puntual, tarjetas y controles reutilizables, iconos vectoriales, tooltips y estados de botón |
 | Modo Juego | Terminado | Aplica y revierte el perfil Gaming; overlay con Ctrl + Shift + F |
 | Modo ligero | Terminado | Sin splash y sin monitorización periódica; los sensores se leen al abrir Refrigeración |
-| Pruebas automatizadas | Terminado | `CloudModz.Tests`: **58 comprobaciones** sobre catálogo, clasificación, curvas, preferencias, diario, benchmarks, CKU, licencias con servidor, URLs de GitHub, SemVer, descarga/instalación con restauración, firma y cuentas |
-| Ejecutable portable | Terminado | `dist\CloudModzOptimizer.exe`, 66.131.139 bytes (63,07 MB), autocontenido, sin consola, `asInvoker`, SHA-256 `66A044AB…41D176` |
+| Pruebas automatizadas | Terminado | `CloudModz.Tests`: **59 comprobaciones** y servidor: **110 pruebas** sobre catálogo, clasificación, curvas, preferencias, diario, benchmarks, CKU, licencias con servidor, URLs de GitHub, SemVer, descarga/instalación con restauración, firma, cuentas, proxy de GitHub y descargas firmadas |
+| Ejecutable portable | Terminado | `dist\CloudModzOptimizer.exe`, 66.281.236 bytes (63,21 MB), autocontenido, sin consola, `asInvoker`, SHA-256 `0C9DFAF8…35F29D` |
 
 ## Pendiente
 

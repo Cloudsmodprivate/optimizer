@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using CloudModz.App.Mvvm;
@@ -26,6 +26,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _startWithWindows;
     private bool _lightweight;
     private string _status = string.Empty;
+    private string _serverUrl;
     private string _manifestUrl;
     private string _updateStatus = "Pulsa «Buscar actualización» cuando quieras comprobar si hay una versión nueva.";
     private string _changelog = string.Empty;
@@ -45,12 +46,14 @@ public sealed class SettingsViewModel : ObservableObject
 
         _startWithWindows = IsRegisteredForStartup();
         var loaded = settings.Load();
+        _serverUrl = loaded.ServerUrl;
         _manifestUrl = loaded.UpdateManifestUrl;
         _lightweight = loaded.LightweightMode;
 
         ToggleStartupCommand = new AsyncRelayCommand(ToggleStartupAsync);
         ToggleLightweightCommand = new RelayCommand(ToggleLightweight);
         OpenDataFolderCommand = new RelayCommand(OpenDataFolder);
+        SaveServerUrlCommand = new RelayCommand(SaveServerUrl);
         SaveUrlCommand = new RelayCommand(SaveManifestUrl);
         CheckUpdatesCommand = new AsyncRelayCommand(CheckUpdatesAsync, () => !IsChecking && !IsDownloading);
         DownloadUpdateCommand = new AsyncRelayCommand(DownloadUpdateAsync, () => CanDownload);
@@ -63,6 +66,7 @@ public sealed class SettingsViewModel : ObservableObject
     public AsyncRelayCommand ToggleStartupCommand { get; }
     public RelayCommand ToggleLightweightCommand { get; }
     public RelayCommand OpenDataFolderCommand { get; }
+    public RelayCommand SaveServerUrlCommand { get; }
     public RelayCommand SaveUrlCommand { get; }
     public AsyncRelayCommand CheckUpdatesCommand { get; }
     public AsyncRelayCommand DownloadUpdateCommand { get; }
@@ -88,6 +92,14 @@ public sealed class SettingsViewModel : ObservableObject
         get => _status;
         private set => Set(ref _status, value);
     }
+
+    public string ServerUrl
+    {
+        get => _serverUrl;
+        set => Set(ref _serverUrl, value);
+    }
+
+    public string ServerUrlHint => "Vacío usa http://localhost:5080. En producción, la URL HTTPS del servidor de licencias.";
 
     public string ManifestUrl
     {
@@ -243,6 +255,26 @@ public sealed class SettingsViewModel : ObservableObject
         }
 
         return Task.CompletedTask;
+    }
+
+    private void SaveServerUrl()
+    {
+        var value = (ServerUrl ?? string.Empty).Trim();
+        if (value.Length > 0 &&
+            (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)))
+        {
+            Status = "El servidor debe ser una URL http:// o https:// válida.";
+            return;
+        }
+
+        var settings = _settings.Load();
+        settings.ServerUrl = value;
+        _settings.Save(settings);
+        ServerUrl = value;
+        Status = value.Length == 0
+            ? "Servidor vacío: se usará http://localhost:5080."
+            : "Servidor de licencias guardado. Reinicia la aplicación para usarlo.";
     }
 
     private void SaveManifestUrl()

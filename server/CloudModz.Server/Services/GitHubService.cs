@@ -16,7 +16,7 @@ public sealed record GitHubRepoInfo(
     bool Verified,
     bool RepositoryWhitelisted);
 
-public sealed record GitHubAsset(string Name, long Size, string? DownloadUrl, string? ContentType);
+public sealed record GitHubAsset(string Name, long Size, string? DownloadUrl, string? ContentType, string? ApiUrl = null);
 
 public sealed record GitHubReleaseInfo(
     string? Version,
@@ -137,6 +137,11 @@ public sealed class GitHubService
     public static bool IsOfficial(string owner, string repo) =>
         owner.Equals(OfficialOwner, StringComparison.OrdinalIgnoreCase) && repo.Equals(OfficialRepo, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Repositorio oficial como URL canónica: el valor por defecto del gateway cuando el cliente no indica uno.
+    /// </summary>
+    public static string OfficialRepositoryUrl => "https://github.com/" + ServerOptions.OfficialRepository;
+
     public async Task<bool> IsWhitelistedAsync(string owner, string repo, bool isPublic, CancellationToken ct)
     {
         if (IsOfficial(owner, repo)) return true;
@@ -150,6 +155,17 @@ public sealed class GitHubService
         // Un repositorio público también se admite (es información pública); el que no es público requiere
         // whitelist explícita para que el owner controle qué proyectos privados consulta el servidor.
         return isPublic;
+    }
+
+    /// <summary>
+    /// Comprobación previa de la whitelist para el gateway del cliente: solo el oficial y los repositorios
+    /// listados en la configuración, sin consultar GitHub. Evita gastar peticiones con terceros.
+    /// </summary>
+    public bool IsConfiguredRepository(string owner, string repo)
+    {
+        if (IsOfficial(owner, repo)) return true;
+        var full = $"{owner}/{repo}".ToLowerInvariant();
+        return _options.GitHubRepositoryWhitelist.Contains(full, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Consulta <c>GET /repos/{owner}/{repo}</c> con el token del servidor si está configurado.</summary>
@@ -275,7 +291,8 @@ public sealed class GitHubService
                     Text(asset, "name") ?? "sin-nombre",
                     asset.TryGetProperty("size", out var size) && size.TryGetInt64(out var bytes) ? bytes : 0,
                     Text(asset, "browser_download_url"),
-                    Text(asset, "content_type")));
+                    Text(asset, "content_type"),
+                    Text(asset, "url")));
             }
         }
 
@@ -329,11 +346,20 @@ public sealed class GitHubService
         if (latest is null) return (false, "GITHUB_NO_RELEASES", "El repositorio no tiene releases estables publicadas.", null);
 
         var asset = latest.Assets.FirstOrDefault(item => item.Name == assetName);
-        if (asset?.DownloadUrl is null)
+        if (asset is null)
             return (false, "ASSET_NOT_FOUND", $"La release {latest.Version} no contiene el asset solicitado.", null);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl);
+        // En un repositorio privado, la URL web del asset devuelve 404 sin una sesión de navegador.
+        // La URL de la API con Accept: application/octet-stream sí descarga el binario con el token
+        // del servidor. La web queda como respaldo para repositorios públicos.
+        var apiUrl = !string.IsNullOrWhiteSpace(asset.ApiUrl);
+        var downloadUrl = apiUrl ? asset.ApiUrl! : asset.DownloadUrl;
+        if (string.IsNullOrWhiteSpace(downloadUrl))
+            return (false, "ASSET_NOT_FOUND", $"La release {latest.Version} no expone una URL de descarga.", null);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, downloadUrl);
         request.Headers.TryAddWithoutValidation("User-Agent", "CloudModz-Server/" + ServerOptions.ServerVersion);
+        if (apiUrl) request.Headers.TryAddWithoutValidation("Accept", "application/octet-stream");
         if (!string.IsNullOrWhiteSpace(_options.GitHubToken))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.GitHubToken);
 

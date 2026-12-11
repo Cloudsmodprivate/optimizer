@@ -20,9 +20,25 @@ server/
 - `Endpoints/ClientEndpoints.cs`: `/api/v1/auth/*` (registro, acceso, activación, validación, liberación).
 - `Endpoints/LicenseEndpoints.cs`: contrato del cliente (`/license/validate`, `/license/heartbeat`,
   `/license/release-device`, `/version-policy`, `/gateway/github`, `/downloads/{token}`).
-- `Endpoints/OwnerEndpoints.cs`: panel del owner (keys, licencias, usuarios, auditoría, política de versiones).
+- `Endpoints/OwnerEndpoints.cs`: API del panel del owner (keys, licencias, usuarios, auditoría, política de versiones).
+- `wwwroot/admin/`: panel del owner (HTML/CSS/JS sin dependencias externas). Se sirve en `/admin/`.
 - `Services/`: reglas de negocio (licencias, sesiones, owner, GitHub, política de actualizaciones).
 - `Data/`: repositorios SQLite y migraciones idempotentes (`LicenseStore`, versión 2).
+
+## Panel del owner
+
+Abre `http://localhost:5080/admin/` (o la URL pública del servidor) y entra con el usuario y la contraseña
+de owner. El panel cubre:
+
+- **Licencias**: generar lotes de 1 a 100 con plan, duración, fecha límite y límite de equipos; copiar
+  una o todas; descargar TXT; buscar por key o usuario; suspender, reactivar, revocar, vincular,
+  desvincular y consultar el historial.
+- **Usuarios**: versión instalada, SO, equipos, licencia, último heartbeat y bloqueo/desbloqueo.
+- **Actualizaciones**: versión mínima, versiones bloqueadas, aviso, modo obligatorio e historial.
+- **GitHub**: verificación del repositorio, whitelist y última release con changelog.
+- **Auditoría**: cada acción administrativa con actor, objetivo, fecha e IP enmascarada.
+
+El token de sesión se guarda solo en `sessionStorage`; el token de GitHub nunca llega al navegador.
 
 ## Puesta en marcha
 
@@ -97,31 +113,41 @@ Todas las rutas cuelgan de `/api/v1`. Los cuerpos son `camelCase` y los códigos
 | `POST /auth/logout` | Bearer | 200 `{ok}` | 401 `SESSION_INVALID` |
 | `GET /version-policy` | — | 200 `{latestVersion, minimumVersion, mandatory, updatesEnabled, blockedVersions, notes, downloadUrl, sha256, serverTimeUtc}` | — |
 | `POST /version-policy/report` | Bearer | 200 `{ok}` | 400 `INVALID_VERSION`, `INVALID_BODY` |
-| `GET /gateway/github` | — | 200 `{tag, version, releaseUrl, assetName, assetSize, sha256, downloadUrl, serverTimeUtc}` | 404 `ASSET_NOT_FOUND`; 502 `GITHUB_UNAUTHORIZED`, `GITHUB_FORBIDDEN`, `GITHUB_RATE_LIMITED`, `GITHUB_UNAVAILABLE`, `GITHUB_TIMEOUT`, `REPOSITORY_NOT_FOUND`; 504 `GITHUB_TIMEOUT` |
+| `GET /gateway/github` | — | 200 `{ok, repository:{fullName,private,verified,whitelisted}, latest:{version,name,publishedUtc,body,assets:[{name,size,contentType,sha256,downloadUrl}]}, isNewer, downloadUrl, versionPolicy}` | 400 `INVALID_GITHUB_URL`; 404 `REPOSITORY_NOT_FOUND`, `ASSET_NOT_FOUND`; 502 `GITHUB_UNAUTHORIZED`, `GITHUB_FORBIDDEN`, `GITHUB_RATE_LIMITED`, `GITHUB_UNAVAILABLE`, `GITHUB_TIMEOUT`; 504 `GITHUB_TIMEOUT` |
+| `GET /github/releases` | — | 200 `{releases:[{tag_name,name,body,draft,prerelease,published_at,assets:[{name,size,browser_download_url,digest}]}], isNewer}` | Igual que el gateway |
 | `GET /downloads/{token}` | Token firmado | 200 flujo binario del asset | 403 `DOWNLOAD_TOKEN_INVALID`, `DOWNLOAD_TOKEN_EXPIRED`; 404 `ASSET_NOT_FOUND` |
+
+`/gateway/github` y `/github/releases` son dos vistas del mismo dato: la primera devuelve un objeto
+resumido y la segunda el formato de lista que ya consume `ReleaseClient` del cliente. Sin `url` se
+consulta siempre el repositorio oficial.
 
 ### Owner (sesión del panel)
 
+Todas las rutas requieren `Authorization: Bearer <token>` de owner.
+
 | Método y ruta | Respuesta | Errores |
 | --- | --- | --- |
-| `POST /auth/owner/login` | 200 `{token, user, serverTimeUtc}` | 401 `INVALID_CREDENTIALS`; 403 `FORBIDDEN`, `USER_BLOCKED`; 429 `ACCOUNT_LOCKED`, `RATE_LIMITED` |
-| `GET /owner/stats` | 200 resumen | 403 `FORBIDDEN` |
-| `POST /licenses/batch` | 201 `{items:[{key, license}]}` (única respuesta con la key completa) | 400 `INVALID_COUNT`, `INVALID_PLAN`, `INVALID_DURATION`, `INVALID_MAX_DEVICES`, `INVALID_EXPIRY` |
-| `GET /licenses` | 200 `{items, total, page, pageSize}` | 400 `INVALID_BODY` |
-| `GET /licenses/{id}` | 200 licencia con vínculos | 404 `LICENSE_NOT_FOUND` |
-| `POST /licenses/{id}/suspend` · `/revoke` · `/reactivate` | 200 licencia | 404 `LICENSE_NOT_FOUND`; 409 `LICENSE_STATE_INVALID` |
+| `POST /auth/owner-login` | 200 `{token, expiresUtc, user, owner}` | 401 `INVALID_CREDENTIALS`; 403 `FORBIDDEN`, `USER_BLOCKED`; 429 `ACCOUNT_LOCKED`, `RATE_LIMITED` |
+| `POST /licenses/batch` | 201 `{count, plan, maxDevices, durationDays, expiresUtc, keys:[{key, license}], notice}` (única respuesta con la key completa) | 400 `INVALID_COUNT`, `INVALID_PLAN`, `INVALID_DURATION`, `INVALID_MAX_DEVICES`, `INVALID_EXPIRY` |
+| `GET /licenses?search=&status=&page=&pageSize=` | 200 `{items:[{license, keyHint}], page, pageSize, total}` | 400 `INVALID_BODY` |
+| `GET /licenses/{id}/history` | 200 historial de vínculos y auditoría | 404 `LICENSE_NOT_FOUND` |
+| `POST /licenses/{id}/suspend` · `/activate` · `/revoke` | 200 licencia | 404 `LICENSE_NOT_FOUND`; 409 `LICENSE_STATE_INVALID` |
 | `POST /licenses/{id}/max-devices` | 200 licencia | 400 `INVALID_MAX_DEVICES`; 404 `LICENSE_NOT_FOUND` |
-| `POST /licenses/{id}/extend` | 200 licencia | 400 `INVALID_DURATION`; 404 `LICENSE_NOT_FOUND` |
 | `POST /licenses/{id}/bind` | 200 licencia con `activeDevices` | 400 `INVALID_BODY`; 404 `LICENSE_NOT_FOUND`, `USER_NOT_FOUND`; 409 `KEY_IN_USE`, `BINDING_CONFLICT` |
 | `POST /licenses/{id}/unbind` | 200 licencia | 404 `BINDING_NOT_FOUND` |
-| `POST /licenses/{id}/block-device` | 200 licencia | 404 `BINDING_NOT_FOUND` |
+| `POST /licenses/import-legacy` | 200 licencias convertidas desde `CMZ1` | 400 `INVALID_BODY`, `KEY_INVALID` |
 | `POST /licenses/maintenance/expire` | 200 `{expired}` | — |
-| `GET/POST /users` | 200 listado / 201 usuario | 400 `INVALID_USERNAME`; 409 `USERNAME_TAKEN` |
-| `GET /users/{id}` | 200 usuario con licencias | 404 `USER_NOT_FOUND` |
+| `GET /users?search=&outdatedOnly=` | 200 `{minVersion, total, outdated, items}` | — |
+| `GET /users/versions` | 200 `{minVersion, items}` con la versión instalada por equipo | — |
 | `POST /users/{id}/block` · `/unblock` · `/clear-lockout` | 200 usuario | 403 `FORBIDDEN`; 404 `USER_NOT_FOUND` |
-| `GET /audit` | 200 `{items, total}` | — |
-| `GET /updates/policy` · `POST /updates/policy` | 200 política | 400 `INVALID_VERSION`, `INVALID_BODY` |
-| `GET /updates/history` | 200 `{items, total}` | — |
+| `GET /audit?limit=` | 200 `{items}` | — |
+| `GET /updates/policy` · `PUT /updates/policy` | 200 política | 400 `INVALID_VERSION`, `INVALID_BODY` |
+| `GET /updates/history?limit=` | 200 `{items}` | — |
+| `GET /owner/github/repository?url=` | 200 repositorio verificado | 400 `INVALID_GITHUB_URL`; 502 `GITHUB_*` |
+| `GET /owner/github/releases?url=&currentVersion=` | 200 `{fullName, latest, isNewer}` | 502 `GITHUB_*` |
+| `GET /owner/github/whitelist` | 200 `{official, configured, items}` | — |
+| `POST /owner/github/whitelist` | 200 `{ok, repository}` | 400 `INVALID_GITHUB_URL` |
+| `DELETE /owner/github/whitelist?url=` | 200 `{ok, repository}` | 400 `INVALID_GITHUB_URL`, `OFFICIAL_REPOSITORY_FIXED` |
 
 ### Códigos `code`
 
@@ -153,9 +179,10 @@ Todas las rutas cuelgan de `/api/v1`. Los cuerpos son `camelCase` y los códigos
 dotnet test server/CloudModz.Server.Tests/CloudModz.Server.Tests.csproj
 ```
 
-103 pruebas: formato de key, opciones y entorno, limitador de intentos, sesiones y bloqueos, ciclo de vida
-de licencias, endpoints del cliente. Las pruebas corren en serie porque comparten el gancho de configuración
-`ServerOptions.Configure`; cada fábrica usa una carpeta de datos temporal propia.
+110 pruebas: formato de key, opciones y entorno, limitador de intentos, sesiones y bloqueos, ciclo de vida
+de licencias, endpoints del cliente, proxy de GitHub y descargas firmadas. Las pruebas corren en serie porque
+comparten el gancho de configuración `ServerOptions.Configure`; cada fábrica usa una carpeta de datos temporal
+propia.
 
 ## Formato de key
 

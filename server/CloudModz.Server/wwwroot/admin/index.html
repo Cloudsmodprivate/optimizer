@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloud Modz · Owner</title>
+    <link rel="stylesheet" href="/admin/styles.css">
+</head>
+<body>
+    <div id="login" class="login-shell">
+        <form id="login-form" class="login-card" autocomplete="on">
+            <div class="brand">
+                <span class="brand-mark">CM</span>
+                <div>
+                    <strong>CLOUD MODZ</strong>
+                    <small>OWNER CONSOLE</small>
+                </div>
+            </div>
+            <h1>Acceso del propietario</h1>
+            <p class="muted">Gestiona licencias, usuarios, versiones y el repositorio oficial.</p>
+            <label for="login-user">Usuario</label>
+            <input id="login-user" name="userName" autocomplete="username" required>
+            <label for="login-password">Contraseña</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+            <button class="btn primary" type="submit">Entrar</button>
+            <p id="login-error" class="error" role="alert"></p>
+        </form>
+    </div>
+
+    <div id="app" class="app hidden">
+        <header class="topbar">
+            <div class="brand">
+                <span class="brand-mark">CM</span>
+                <div>
+                    <strong>CLOUD MODZ</strong>
+                    <small>OWNER CONSOLE</small>
+                </div>
+            </div>
+            <nav id="tabs" class="tabs">
+                <button class="tab active" data-tab="keys">Licencias</button>
+                <button class="tab" data-tab="users">Usuarios</button>
+                <button class="tab" data-tab="updates">Actualizaciones</button>
+                <button class="tab" data-tab="github">GitHub</button>
+                <button class="tab" data-tab="audit">Auditoría</button>
+            </nav>
+            <div class="top-actions">
+                <span id="connection" class="status"><i></i> Conectado</span>
+                <span id="owner-name" class="owner"></span>
+                <button id="logout" class="btn ghost small" type="button">Salir</button>
+            </div>
+        </header>
+
+        <main>
+            <section id="panel-keys" class="panel active">
+                <div class="panel-head">
+                    <div>
+                        <h2>Licencias</h2>
+                        <p class="muted">Genera, vincula, suspende y revoca keys CKU. La key completa solo se muestra al crearla.</p>
+                    </div>
+                    <span id="keys-total" class="badge"></span>
+                </div>
+
+                <div class="grid two">
+                    <article class="card">
+                        <h3>Generar lote</h3>
+                        <form id="issue-form" class="form-grid">
+                            <label>Cantidad
+                                <input id="issue-count" type="number" min="1" max="100" value="1" required>
+                            </label>
+                            <label>Plan
+                                <select id="issue-plan">
+                                    <option value="LIFETIME">Lifetime</option>
+                                    <option value="WEEKLY">Semanal</option>
+                                    <option value="CUSTOM">Personalizado</option>
+                                </select>
+                            </label>
+                            <label>Días (opcional)
+                                <input id="issue-days" type="number" min="1" max="3650" placeholder="7">
+                            </label>
+                            <label>Fecha límite (opcional)
+                                <input id="issue-expires" type="date">
+                            </label>
+                            <label>Equipos por key
+                                <input id="issue-devices" type="number" min="1" max="10" value="1" required>
+                            </label>
+                            <label class="span-two">Nota interna
+                                <input id="issue-note" maxlength="200" placeholder="Entrega, cliente, campaña...">
+                            </label>
+                            <div class="span-two actions">
+                                <button class="btn primary" type="submit">Generar keys</button>
+                                <span id="issue-status" class="muted"></span>
+                            </div>
+                        </form>
+                    </article>
+
+                    <article class="card result-card">
+                        <div class="card-title-row">
+                            <h3>Keys generadas</h3>
+                            <div class="actions">
+                                <button id="copy-all" class="btn ghost small" type="button" disabled>Copiar todas</button>
+                                <button id="download-keys" class="btn ghost small" type="button" disabled>Descargar TXT</button>
+                            </div>
+                        </div>
+                        <div id="issued" class="issued empty">Aún no has generado keys en esta sesión.</div>
+                    </article>
+                </div>
+
+                <article class="card">
+                    <div class="card-title-row">
+                        <h3>Listado</h3>
+                        <div class="actions">
+                            <input id="key-search" placeholder="Buscar por key o usuario" aria-label="Buscar licencia">
+                            <select id="key-status" aria-label="Estado">
+                                <option value="">Todos los estados</option>
+                                <option value="ACTIVE">Activas</option>
+                                <option value="SUSPENDED">Suspendidas</option>
+                                <option value="REVOKED">Revocadas</option>
+                                <option value="EXPIRED">Caducadas</option>
+                            </select>
+                            <button id="refresh-keys" class="btn ghost small" type="button">Buscar</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>Key</th><th>Plan</th><th>Estado</th><th>Usuario</th><th>Equipos</th><th>Caduca</th><th>Acciones</th></tr>
+                            </thead>
+                            <tbody id="keys-body"><tr><td colspan="7" class="muted">Cargando…</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="pager">
+                        <button id="keys-prev" class="btn ghost small" type="button">Anterior</button>
+                        <span id="keys-page" class="muted">Página 1</span>
+                        <button id="keys-next" class="btn ghost small" type="button">Siguiente</button>
+                    </div>
+                </article>
+            </section>
+
+            <section id="panel-users" class="panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>Usuarios</h2>
+                        <p class="muted">Cuentas, versión instalada, equipos y estado de la licencia.</p>
+                    </div>
+                    <span id="users-summary" class="badge"></span>
+                </div>
+                <article class="card">
+                    <div class="card-title-row">
+                        <div class="actions">
+                            <input id="user-search" placeholder="Buscar usuario" aria-label="Buscar usuario">
+                            <label class="check"><input id="user-outdated" type="checkbox"> Solo desactualizados</label>
+                            <button id="refresh-users" class="btn ghost small" type="button">Buscar</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>Usuario</th><th>Versión</th><th>Estado</th><th>Licencia</th><th>Equipos</th><th>Último acceso</th><th>Acciones</th></tr>
+                            </thead>
+                            <tbody id="users-body"><tr><td colspan="7" class="muted">Cargando…</td></tr></tbody>
+                        </table>
+                    </div>
+                </article>
+            </section>
+
+            <section id="panel-updates" class="panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>Actualizaciones</h2>
+                        <p class="muted">Versión mínima, versiones bloqueadas y aviso para todos los clientes.</p>
+                    </div>
+                </div>
+                <div class="grid two">
+                    <article class="card">
+                        <h3>Política de versión</h3>
+                        <form id="policy-form" class="form-grid">
+                            <label>Versión mínima
+                                <input id="policy-min" placeholder="1.1.0">
+                            </label>
+                            <label>Versiones bloqueadas
+                                <input id="policy-blocked" placeholder="1.0.0, 1.0.1">
+                            </label>
+                            <label class="check span-two"><input id="policy-enabled" type="checkbox"> Actualizaciones activadas</label>
+                            <label class="check span-two"><input id="policy-mandatory" type="checkbox"> Actualización obligatoria</label>
+                            <label class="span-two">Aviso para el usuario
+                                <textarea id="policy-notice" rows="3" maxlength="500"></textarea>
+                            </label>
+                            <div class="span-two actions">
+                                <button class="btn primary" type="submit">Guardar política</button>
+                                <span id="policy-status" class="muted"></span>
+                            </div>
+                        </form>
+                    </article>
+                    <article class="card">
+                        <h3>Estado actual</h3>
+                        <dl id="policy-view" class="kv"><dt>Sin datos</dt><dd></dd></dl>
+                    </article>
+                </div>
+                <article class="card">
+                    <h3>Historial de actualizaciones</h3>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Fecha</th><th>Usuario</th><th>Equipo</th><th>Desde</th><th>Hasta</th><th>Estado</th></tr></thead>
+                            <tbody id="updates-body"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody>
+                        </table>
+                    </div>
+                </article>
+            </section>
+
+            <section id="panel-github" class="panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>GitHub</h2>
+                        <p class="muted">Repositorio autorizado para las releases. El token vive solo en el servidor.</p>
+                    </div>
+                    <span id="github-state" class="status"><i></i> Sin verificar</span>
+                </div>
+                <article class="card">
+                    <div class="actions">
+                        <input id="github-url" class="grow" value="https://github.com/Cloudsmodprivate/optimizer" aria-label="Repositorio GitHub">
+                        <button id="github-verify" class="btn primary" type="button">Verificar</button>
+                    </div>
+                    <dl id="github-view" class="kv"><dt>Sin verificar</dt><dd>Pulsa Verificar para consultar la API de GitHub.</dd></dl>
+                </article>
+                <div class="grid two">
+                    <article class="card">
+                        <h3>Whitelist</h3>
+                        <p class="muted">El repositorio oficial no se puede quitar.</p>
+                        <div id="whitelist" class="list"></div>
+                        <div class="actions">
+                            <input id="whitelist-url" placeholder="https://github.com/usuario/repositorio">
+                            <button id="whitelist-add" class="btn ghost" type="button">Añadir</button>
+                        </div>
+                    </article>
+                    <article class="card">
+                        <h3>Última release</h3>
+                        <div id="release-view" class="list muted">Sin datos.</div>
+                    </article>
+                </div>
+            </section>
+
+            <section id="panel-audit" class="panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>Auditoría</h2>
+                        <p class="muted">Últimos cambios administrativos, con actor, objetivo y fecha.</p>
+                    </div>
+                    <button id="refresh-audit" class="btn ghost small" type="button">Actualizar</button>
+                </div>
+                <article class="card">
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Fecha</th><th>Actor</th><th>Acción</th><th>Objetivo</th><th>Detalle</th><th>IP</th></tr></thead>
+                            <tbody id="audit-body"><tr><td colspan="6" class="muted">Cargando…</td></tr></tbody>
+                        </table>
+                    </div>
+                </article>
+            </section>
+        </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+            <div class="card-title-row">
+                <h3 id="modal-title">Detalle</h3>
+                <button id="modal-close" class="btn ghost small" type="button">Cerrar</button>
+            </div>
+            <div id="modal-body" class="modal-body"></div>
+        </div>
+    </div>
+
+    <script src="/admin/app.js" nonce="__NONCE__"></script>
+</body>
+</html>

@@ -65,7 +65,9 @@ public static class OwnerEndpoints
         updates.MapPut("/policy", PutPolicyAsync);
         updates.MapGet("/history", UpdateHistoryAsync);
 
-        var github = api.MapGroup("/github");
+        // Rutas del owner bajo /owner/github para no colisionar con el proxy público que consume el
+        // cliente (`GET /api/v1/github/releases`).
+        var github = api.MapGroup("/owner/github");
         github.MapGet("/repository", RepositoryAsync);
         github.MapGet("/releases", ReleasesAsync);
         github.MapGet("/whitelist", WhitelistListAsync);

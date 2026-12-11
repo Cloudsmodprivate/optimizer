@@ -48,8 +48,8 @@ lugar de cerrarse sin explicación.
 ```
 
 Las tres órdenes terminan solas, no abren ventanas y permiten comprobar catálogo, mediciones y diseño.
-La exportación de catálogo debe producir 423 líneas (cabecera + 422 ajustes) y la renderización 19 PNG
-(17 secciones a 1380×860, acceso a 1000×700 y overlay). Los modos de diagnóstico no piden cuenta;
+La exportación de catálogo debe producir 423 líneas (cabecera + 422 ajustes) y la renderización 20 PNG
+(18 secciones a 1380×860, acceso a 1000×700 y overlay). Los modos de diagnóstico no piden cuenta;
 el arranque normal sí.
 
 Para recoger el entorno de un equipo sin abrir la interfaz:

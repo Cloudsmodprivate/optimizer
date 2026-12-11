@@ -21,8 +21,8 @@ public static class StaticEndpoints
             return Results.Redirect("/admin/");
         }).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Api);
 
-        app.MapGet("/admin", (HttpContext context) => Redirect("/admin/"));
-
+        // `/admin/` cubre también `/admin`: no se declaran ambas rutas o el enrutador las considera
+        // ambiguas para la misma petición.
         app.MapGet("/admin/", (HttpContext context, IWebHostEnvironment env) =>
             ServeTemplate(context, env, "admin/index.html", "text/html; charset=utf-8"));
 
