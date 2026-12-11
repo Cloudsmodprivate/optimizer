@@ -1,0 +1,19 @@
+﻿CLOUD MODZ OPTIMIZER · benchmark 2026-12-05 16:33:19
+Equipo: AMD Ryzen 5 5500 · NVIDIA GeForce RTX 3050 · 16 GB
+
+CPU · 1 núcleo                   4118.9 Mops/s      [Measured]
+  Mejor de 3 pasadas de 40 M operaciones en punto flotante.
+CPU · todos los núcleos          16386.3 Mops/s     [Measured]
+  12 hilos en paralelo, 20 M operaciones por hilo.
+Memoria · copia                  15.48 GB/s         [Measured]
+  Mejor de 5 copias de 32 MB con Buffer.BlockCopy (excluye asignación).
+Disco · escritura                3029.1 MB/s        [Measured]
+  64 MB en bloques de 1 MB en la carpeta temporal del sistema.
+Disco · lectura                  6887.2 MB/s        [Measured]
+  Lectura de los mismos 64 MB con caché del sistema (FS caché incluida).
+Latencia de temporizador         15.75 ms           [Measured]
+  Media real de 50 esperas de 1 ms; valores altos indican un temporizador de 15,6 ms.
+Arranque de proceso              17.1 ms            [Measured]
+  Media de 5 arranques de cmd.exe /c exit.
+Presentación de GPU              no disponible      [Unavailable]
+  No se puede medir desde el propio sistema sin instrumentación de la GPU; no se estima.

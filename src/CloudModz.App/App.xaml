@@ -1,0 +1,65 @@
+<Application x:Class="CloudModz.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:CloudModz.App.ViewModels"
+             xmlns:views="clr-namespace:CloudModz.App.Views"
+             xmlns:conv="clr-namespace:CloudModz.App.Converters"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme/Icons.xaml" />
+                <ResourceDictionary Source="Theme/Theme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        <conv:KeyToBrushConverter x:Key="KeyToBrush" />
+        <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+            <views:DashboardView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:QuickOptimizationViewModel}">
+            <views:QuickOptimizationView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:TweaksViewModel}">
+            <views:TweaksView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SmartRecommendationsViewModel}">
+            <views:SmartRecommendationsView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ProfilesViewModel}">
+            <views:ProfilesView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
+            <views:HistoryView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BenchmarksViewModel}">
+            <views:BenchmarksView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:HardwareViewModel}">
+            <views:HardwareView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CleanupViewModel}">
+            <views:CleanupView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GamingViewModel}">
+            <views:GamingView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+            <views:SettingsView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CoolingViewModel}">
+            <views:CoolingView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}">
+            <views:DiagnosticsView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RestorationCenterViewModel}">
+            <views:RestorationCenterView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PcRecoveryViewModel}">
+            <views:PcRecoveryView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:UpdaterViewModel}">
+            <views:UpdaterView />
+        </DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

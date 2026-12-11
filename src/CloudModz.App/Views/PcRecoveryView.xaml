@@ -1,0 +1,154 @@
+﻿<UserControl x:Class="CloudModz.App.Views.PcRecoveryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:CloudModz.App.Converters"
+             Background="Transparent">
+    <UserControl.Resources>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style x:Key="RecoveryAction" TargetType="Border" BasedOn="{StaticResource InnerCard}">
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="Margin" Value="0,0,10,10" />
+            <Setter Property="Background" Value="#0A111C" />
+            <Setter Property="BorderBrush" Value="#192537" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,5,0">
+        <StackPanel Margin="30,24,24,26">
+            <Grid>
+                <StackPanel>
+                    <TextBlock Text="Recuperación del equipo" Style="{StaticResource H1}" />
+                    <TextBlock Text="Herramientas de recuperación de Windows, con el estado real de este equipo."
+                               Style="{StaticResource PageSubtitle}" />
+                </StackPanel>
+                <Button Style="{StaticResource GhostButton}" Command="{Binding RefreshCommand}" HorizontalAlignment="Right"
+                        VerticalAlignment="Top" Padding="11,8" ToolTip="Volver a comprobar el entorno de recuperación">
+                    <TextBlock Text="Comprobar de nuevo" FontSize="11.5" />
+                </Button>
+            </Grid>
+
+            <Border Style="{StaticResource HeroCard}" Margin="0,18,0,16" Padding="20,18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="38" Height="38" CornerRadius="9" Background="#10243C" Margin="0,0,12,0">
+                                <Path Data="{StaticResource IconRecovery}" Width="18" Height="18" Stretch="Uniform" Stroke="{StaticResource AccentBright}"
+                                      StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding WinReStatus}" FontSize="17" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding WinReDetail}" Style="{StaticResource Caption}" Margin="0,4,0,0"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="500" ToolTip="{Binding WinReDetail}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,12,0,0" MaxWidth="550" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center">
+                        <Grid Margin="0,0,0,10">
+                            <TextBlock Text="Estado" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding ProtectionLabel}" FontSize="11" HorizontalAlignment="Right"
+                                       Foreground="{StaticResource TextPrimary}" />
+                        </Grid>
+                        <Grid>
+                            <TextBlock Text="Permisos" Style="{StaticResource Caption}" />
+                            <TextBlock Text="{Binding AdminLabel}" FontSize="11" HorizontalAlignment="Right"
+                                       Foreground="{StaticResource TextSecondary}" />
+                        </Grid>
+                        <Border Style="{StaticResource Separator}" Margin="0,11,0,10" />
+                        <TextBlock Text="Esta página no reinicia ni restablece el equipo por sí sola. Abre las herramientas de Windows para que confirmes cada paso."
+                                   Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}" Margin="0,0,16,0">
+                    <StackPanel>
+                        <TextBlock Text="Antes de recuperar" Style="{StaticResource H2}" />
+                        <TextBlock Text="Crea un punto de restauración para poder volver atrás." Style="{StaticResource Caption}" Margin="0,3,0,14" />
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding CreatePointCommand}" HorizontalAlignment="Left"
+                                Height="34" Padding="12,7" ToolTip="Crear un punto de restauración real">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconShield}" Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource AccentBright}"
+                                      StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="Crear punto de restauración" FontSize="11.5" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="{Binding PointStatus}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Restaurar sistema" Style="{StaticResource H2}" />
+                        <TextBlock Text="Vuelve a un punto anterior con la herramienta oficial de Windows." Style="{StaticResource Caption}" Margin="0,3,0,14"
+                                   TextWrapping="Wrap" />
+                        <Button Style="{StaticResource GhostButton}" Command="{Binding OpenSystemRestoreCommand}" HorizontalAlignment="Left"
+                                Height="34" Padding="12,7" ToolTip="Abrir Restaurar sistema de Windows">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconHistory}" Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource AccentBright}"
+                                      StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="Abrir Restaurar sistema" FontSize="11.5" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Opciones de recuperación" Style="{StaticResource H2}" />
+                    <TextBlock Text="Accesos directos a las herramientas que Windows expone en este equipo." Style="{StaticResource Caption}" Margin="0,3,0,14" />
+                    <UniformGrid Columns="3">
+                        <Border Style="{StaticResource RecoveryAction}">
+                            <StackPanel>
+                                <Path Data="{StaticResource IconRecovery}" Width="17" Height="17" Stretch="Uniform" Stroke="{StaticResource AccentBright}"
+                                      StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Left" Margin="0,0,0,9" />
+                                <TextBlock Text="Entorno de recuperación" FontSize="12" FontWeight="SemiBold" />
+                                <TextBlock Text="Reinicio avanzado, reparación de inicio y símbolo del sistema." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,9" />
+                                <Button Content="Abrir opciones" Style="{StaticResource GhostButton}" Command="{Binding OpenRecoverySettingsCommand}"
+                                        HorizontalAlignment="Left" Padding="9,4" FontSize="10" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource RecoveryAction}">
+                            <StackPanel>
+                                <Path Data="{StaticResource IconShield}" Width="17" Height="17" Stretch="Uniform" Stroke="{StaticResource AccentBright}"
+                                      StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Left" Margin="0,0,0,9" />
+                                <TextBlock Text="Puntos de restauración" FontSize="12" FontWeight="SemiBold" />
+                                <TextBlock Text="Consulta y restaura puntos creados por Windows." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,9" />
+                                <Button Content="Ver puntos" Style="{StaticResource GhostButton}" Command="{Binding OpenSystemRestoreCommand}"
+                                        HorizontalAlignment="Left" Padding="9,4" FontSize="10" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource RecoveryAction}">
+                            <StackPanel>
+                                <Path Data="{StaticResource IconWindows}" Width="17" Height="17" Stretch="Uniform" Stroke="{StaticResource AccentBright}"
+                                      StrokeThickness="1.5" StrokeLineJoin="Round" HorizontalAlignment="Left" Margin="0,0,0,9" />
+                                <TextBlock Text="Opciones de Windows" FontSize="12" FontWeight="SemiBold" />
+                                <TextBlock Text="Reinicio, restablecimiento y recuperación del sistema." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,9" />
+                                <Button Content="Configuración" Style="{StaticResource GhostButton}" Command="{Binding OpenRecoverySettingsCommand}"
+                                        HorizontalAlignment="Left" Padding="9,4" FontSize="10" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
+            <Border Background="#0A1728" BorderBrush="#1B3554" BorderThickness="1" CornerRadius="10" Padding="15,12" Margin="0,16,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource IconInfo}" Width="14" Height="14" Stretch="Uniform" Stroke="{StaticResource AccentBright}"
+                          StrokeThickness="1.5" StrokeLineJoin="Round" VerticalAlignment="Top" Margin="0,2,9,0" />
+                    <TextBlock Text="La aplicación no puede restaurar un punto de Windows por sí sola: Windows exige la herramienta del sistema. Los cambios propios se restauran desde el Centro de restauración."
+                               Style="{StaticResource Caption}" TextWrapping="Wrap" MaxWidth="900" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

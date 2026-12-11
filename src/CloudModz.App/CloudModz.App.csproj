@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>CloudModz.App.Program</StartupObject>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>CloudModzOptimizer</AssemblyName>
+    <RootNamespace>CloudModz.App</RootNamespace>
+    <ApplicationIcon>Assets\Branding\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Win32.Registry" />
+    <PackageReference Include="System.Management" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CloudModz.Core\CloudModz.Core.csproj" />
+    <ProjectReference Include="..\CloudModz.Infrastructure\CloudModz.Infrastructure.csproj" />
+    <ProjectReference Include="..\CloudModz.Hardware\CloudModz.Hardware.csproj" />
+    <ProjectReference Include="..\CloudModz.Optimization\CloudModz.Optimization.csproj" />
+    <ProjectReference Include="..\CloudModz.Backup\CloudModz.Backup.csproj" />
+    <ProjectReference Include="..\CloudModz.Gaming\CloudModz.Gaming.csproj" />
+    <ProjectReference Include="..\CloudModz.Benchmark\CloudModz.Benchmark.csproj" />
+    <ProjectReference Include="..\CloudModz.Update\CloudModz.Update.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Branding\frames\*.jpg" />
+    <Resource Include="Assets\Branding\logo-512.png" />
+  </ItemGroup>
+</Project>

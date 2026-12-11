@@ -1,0 +1,28 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CloudModz.App/CloudModz.App.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/CloudModz.Backup/CloudModz.Backup.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/CloudModz.Benchmark/CloudModz.Benchmark.csproj" />
+    <Project Path="src/CloudModz.Update/CloudModz.Update.csproj" />
+    <Project Path="src/CloudModz.Tests/CloudModz.Tests.csproj" />
+    <Project Path="src/CloudModz.Core/CloudModz.Core.csproj" />
+    <Project Path="src/CloudModz.Gaming/CloudModz.Gaming.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/CloudModz.Hardware/CloudModz.Hardware.csproj" />
+    <Project Path="src/CloudModz.Infrastructure/CloudModz.Infrastructure.csproj" />
+    <Project Path="src/CloudModz.Optimization/CloudModz.Optimization.csproj" />
+    <Project Path="src/CloudModz.Updater/CloudModz.Updater.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/CloudModz.KeyGen/CloudModz.KeyGen.csproj" />
+  </Folder>
+  <Folder Name="/server/">
+    <Project Path="server/CloudModz.Server/CloudModz.Server.csproj" />
+    <Project Path="server/CloudModz.Server.Tests/CloudModz.Server.Tests.csproj" />
+  </Folder>
+</Solution>

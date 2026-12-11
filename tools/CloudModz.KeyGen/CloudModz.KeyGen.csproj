@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>CloudModz.KeyGen</AssemblyName>
+    <RootNamespace>CloudModz.KeyGen</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CloudModz.Infrastructure\CloudModz.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- La clave privada NUNCA vive en el repositorio: se pasa con la opción private-key o se coloca a
+         mano junto al ejecutable. Sin el archivo, el proyecto compila igual. -->
+    <None Include="license-private.pem" CopyToOutputDirectory="PreserveNewest" Condition="Exists('license-private.pem')" />
+  </ItemGroup>
+</Project>

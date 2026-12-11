@@ -1,0 +1,10 @@
+{
+  "version": "1.1.0",
+  "downloadUrl": "https://tu-servidor.example/updates/CloudModzOptimizer-1.1.0.exe",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sizeBytes": 66092715,
+  "publishedUtc": "2026-05-12T18:00:00Z",
+  "changelog": "· Añadido el módulo de red\n· Corregida la lectura de latencia del temporizador\n· Nuevos ajustes de SSD",
+  "notes": "Sustituye solo el ejecutable. No borra copias de seguridad, perfiles ni historial.",
+  "signatureRequired": true
+}
