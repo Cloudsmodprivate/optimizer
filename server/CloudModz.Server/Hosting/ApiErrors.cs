@@ -135,8 +135,10 @@ public static class TextRules
     }
 
     /// <summary>
-    /// IP de origen tal y como la ve Kestrel. No se lee <c>X-Forwarded-For</c>: una cabecera falsificada
-    /// permitiría saltarse el rate limit; detrás de un proxy hay que activar <c>ForwardedHeaders</c>.
+    /// IP de origen de la conexión. Nunca se lee <c>X-Forwarded-For</c> aquí: una cabecera falsificada
+    /// permitiría saltarse el rate limit. Detrás de un proxy se configura <c>CLOUDMODZ_TRUSTED_PROXIES</c> y
+    /// <c>ForwardedHeadersMiddleware</c> reescribe <see cref="HttpContext.Connection"/> solo cuando el salto
+    /// anterior está en esa lista (ver <c>RateLimiting.ClientIpAsync</c>).
     /// </summary>
     public static string? ClientIp(HttpContext context) => context.Connection.RemoteIpAddress?.ToString();
 

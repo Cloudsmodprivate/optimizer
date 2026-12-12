@@ -21,6 +21,30 @@ public sealed class Startup
         services.AddSingleton(options);
         services.AddSingleton(options.TimeProvider);
 
+        // Proxy de borde (Render y similares): solo estas redes pueden reescribir la IP de origen. Sin la
+        // lista activa, X-Forwarded-For se ignora y se usa la IP de la conexión.
+        if (options.TrustedProxies.Count > 0)
+        {
+            var proxies = new TrustedProxies(options.TrustedProxies);
+            services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(forwarded =>
+            {
+                forwarded.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                                             | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+                forwarded.KnownProxies.Clear();
+                forwarded.KnownIPNetworks.Clear();
+                foreach (var cidr in options.TrustedProxies)
+                {
+                    var parts = cidr.Split('/', 2);
+                    var network = System.Net.IPAddress.Parse(parts[0]);
+                    var prefix = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+                    forwarded.KnownIPNetworks.Add(new System.Net.IPNetwork(network, prefix));
+                }
+
+                // Un solo salto: el proxy de borde añade la IP real al final; no se aceptan cadenas previas.
+                forwarded.ForwardLimit = 1;
+            });
+        }
+
         services.AddSingleton(new SqliteConnectionFactory(options.DatabasePath));
         services.AddSingleton<LicenseStore>();
 
@@ -44,6 +68,7 @@ public sealed class Startup
         services.AddSingleton<ClientApi>();
         services.AddSingleton<DownloadTokenService>();
         services.AddSingleton(new AuthRateLimiter(options));
+        services.AddSingleton(new TrustedProxies(options.TrustedProxies));
 
         services.AddExceptionHandler<ProblemExceptionHandler>();
         services.AddProblemDetails();
@@ -98,6 +123,11 @@ public sealed class Startup
             store.InitializeAsync().GetAwaiter().GetResult();
             scope.ServiceProvider.GetRequiredService<SeedService>().EnsureOwnerAsync(environment).GetAwaiter().GetResult();
         }
+
+        // Debe ir antes que cualquier middleware que lea la IP o el esquema: reescribe Connection.RemoteIpAddress
+        // y Request.Scheme solo cuando el salto anterior está en CLOUDMODZ_TRUSTED_PROXIES.
+        if (options.TrustedProxies.Count > 0)
+            app.UseForwardedHeaders();
 
         if (options.HttpsRedirection)
             app.UseHttpsRedirection();

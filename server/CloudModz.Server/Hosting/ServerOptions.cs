@@ -8,7 +8,7 @@ namespace CloudModz.Server.Hosting;
 /// <item><c>CLOUDMODZ_CHECKSUM_SECRET</c></item>
 /// <item><c>CLOUDMODZ_OWNER_USER</c>, <c>CLOUDMODZ_OWNER_PASSWORD</c></item>
 /// <item><c>CLOUDMODZ_GITHUB_TOKEN</c>, <c>CLOUDMODZ_GITHUB_WHITELIST</c>, <c>CLOUDMODZ_GITHUB_API</c></item>
-/// <item><c>CLOUDMODZ_HTTPS_REDIRECTION</c></item>
+/// <item><c>CLOUDMODZ_HTTPS_REDIRECTION</c>, <c>CLOUDMODZ_TRUSTED_PROXIES</c></item>
 /// <item><c>CLOUDMODZ_SESSION_DAYS</c>, <c>CLOUDMODZ_MAX_FAILED_ATTEMPTS</c>, <c>CLOUDMODZ_LOCKOUT_MINUTES</c></item>
 /// <item><c>CLOUDMODZ_RATE_IP_PER_MINUTE</c>, <c>CLOUDMODZ_RATE_IP_PER_HOUR</c>, <c>CLOUDMODZ_RATE_USER_PER_MINUTE</c>, <c>CLOUDMODZ_RATE_OWNER_PER_MINUTE</c></item>
 /// </list>
@@ -33,6 +33,9 @@ public sealed record ServerOptions
     public TimeSpan LockoutDuration { get; init; } = TimeSpan.FromMinutes(15);
     public int PasswordIterations { get; init; } = 210_000;
     public bool HttpsRedirection { get; init; }
+
+    /// <summary>Redes CIDR de proxies de confianza para leer <c>X-Forwarded-For</c>. Vacío: cabecera ignorada.</summary>
+    public IReadOnlyList<string> TrustedProxies { get; init; } = [];
     public string GitHubToken { get; init; } = string.Empty;
     public string GitHubApiBaseUrl { get; init; } = "https://api.github.com/";
     public string GitHubDefaultBranch { get; init; } = "main";
@@ -142,7 +145,11 @@ public sealed record ServerOptions
             LockoutDuration = TimeSpan.FromMinutes(
                 ReadInt(configuration, "CLOUDMODZ_LOCKOUT_MINUTES", "CloudModz:Auth:LockoutMinutes", 15, 1, 1440)),
             PasswordIterations = ReadInt(configuration, "CLOUDMODZ_PBKDF2_ITERATIONS", "CloudModz:Auth:PasswordIterations", 210_000, 10_000, 1_000_000),
-            HttpsRedirection = ReadBool(configuration, "CLOUDMODZ_HTTPS_REDIRECTION", "CloudModz:HttpsRedirection", !isDevelopment),
+            // Detrás de un proxy TLS (Render, Fly, Cloudflare, nginx) la redirección la hace el proxy: una
+            // redirección a HTTPS dentro del contenedor produce un bucle 307 sobre la URL pública.
+            HttpsRedirection = ReadBool(configuration, "CLOUDMODZ_HTTPS_REDIRECTION", "CloudModz:HttpsRedirection",
+                !isDevelopment && string.IsNullOrWhiteSpace(ReadString(configuration, "CLOUDMODZ_TRUSTED_PROXIES") ?? configuration["CloudModz:TrustedProxies"])),
+            TrustedProxies = ParseProxies(ReadString(configuration, "CLOUDMODZ_TRUSTED_PROXIES") ?? configuration["CloudModz:TrustedProxies"]),
             GitHubToken = (ReadString(configuration, "CLOUDMODZ_GITHUB_TOKEN") ?? configuration["CloudModz:GitHub:Token"] ?? string.Empty).Trim(),
             GitHubApiBaseUrl = (ReadString(configuration, "CLOUDMODZ_GITHUB_API") ?? configuration["CloudModz:GitHub:ApiBaseUrl"] ?? "https://api.github.com/")
                 .Trim().TrimEnd('/') + "/",
@@ -190,6 +197,18 @@ public sealed record ServerOptions
             "0" or "false" or "no" => false,
             _ => throw new InvalidOperationException($"Valor booleano no válido en {envKey}/{sectionKey}: '{raw}'.")
         };
+    }
+
+    /// <summary>Lista de redes de proxy de confianza separadas por coma, con prefijo opcional (CIDR).</summary>
+    public static IReadOnlyList<string> ParseProxies(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return [];
+        return raw
+            .Split([',', ';', '|', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            // Valida el formato aquí para que un despliegue mal configurado falle al arrancar y no en la primera petición.
+            .Select(item => new TrustedProxies([item]).Ranges[0])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     /// <summary>Acepta nombres separados por coma, punto y coma, espacio o barra, con o sin URL completa.</summary>

@@ -28,6 +28,87 @@ public static class RateLimitPolicies
 }
 
 /// <summary>
+/// Saltos de proxy en los que se confía para leer <c>X-Forwarded-For</c> (redes en notación CIDR, p. ej.
+/// <c>10.0.0.0/8</c>). Vacío por defecto: la IP del cliente es la de la conexión y la cabecera se ignora.
+/// </summary>
+public sealed class TrustedProxies
+{
+    private readonly List<(System.Net.IPAddress Network, int Prefix)> _ranges = [];
+
+    public TrustedProxies(IEnumerable<string> cidrs)
+    {
+        foreach (var cidr in cidrs)
+        {
+            if (!TryParse(cidr, out var network, out var prefix))
+                throw new InvalidOperationException($"Proxy de confianza no válido: '{cidr}'. Usa CIDR, por ejemplo 10.0.0.0/8.");
+
+            _ranges.Add((network, prefix));
+        }
+
+        IsEnabled = _ranges.Count > 0;
+    }
+
+    public bool IsEnabled { get; }
+
+    public IReadOnlyList<string> Ranges => _ranges.Select(range => $"{range.Network}/{range.Prefix}").ToArray();
+
+    public bool Contains(System.Net.IPAddress address)
+    {
+        var candidate = Normalize(address);
+        if (candidate is null) return false;
+
+        foreach (var (network, prefix) in _ranges)
+        {
+            if (network.AddressFamily != candidate.AddressFamily) continue;
+            var networkBytes = network.GetAddressBytes();
+            var candidateBytes = candidate.GetAddressBytes();
+            var remaining = prefix;
+            var matches = true;
+            for (var index = 0; index < networkBytes.Length && remaining > 0; index++)
+            {
+                var bits = Math.Min(8, remaining);
+                var mask = (byte)(0xFF << (8 - bits));
+                if ((networkBytes[index] & mask) != (candidateBytes[index] & mask))
+                {
+                    matches = false;
+                    break;
+                }
+
+                remaining -= bits;
+            }
+
+            if (matches) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>IPv4 mapeada en IPv6 (<c>::ffff:a.b.c.d</c>) se reduce a IPv4 para comparar con los rangos.</summary>
+    private static System.Net.IPAddress? Normalize(System.Net.IPAddress address) =>
+        address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+
+    private static bool TryParse(string? value, out System.Net.IPAddress network, out int prefix)
+    {
+        network = System.Net.IPAddress.None;
+        prefix = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+
+        var parts = value.Trim().Split('/', 2);
+        if (!System.Net.IPAddress.TryParse(parts[0], out var parsed)) return false;
+
+        var address = Normalize(parsed);
+        if (address is null) return false;
+
+        var maxPrefix = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 128 : 32;
+        prefix = maxPrefix;
+        if (parts.Length == 2 && (!int.TryParse(parts[1], out prefix) || prefix < 0 || prefix > maxPrefix)) return false;
+
+        network = address;
+        return true;
+    }
+}
+
+/// <summary>
 /// Limitador de <c>/auth/*</c>: ventana fija por IP por minuto, ventana fija por IP por hora y ventana por
 /// cuenta. Para <c>register</c>, <c>login</c> y <c>activate</c> lee el cuerpo (cacheado) y limita también por
 /// nombre de usuario normalizado; el cuerpo se rebobina para que el endpoint lo lea después.
@@ -85,7 +166,7 @@ public sealed class AuthRateLimiter
     /// </summary>
     public async ValueTask<TimeSpan?> AcquireAsync(HttpContext context)
     {
-        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip";
+        var ip = await ClientIpAsync(context).ConfigureAwait(false);
         var now = _clock.GetUtcNow();
         if (_windows.Count > EvictionThreshold) EvictIdle(now);
 
@@ -150,7 +231,7 @@ public sealed class AuthRateLimiter
 
     public async ValueTask<TimeSpan?> AcquireUnusedAsync(HttpContext context)
     {
-        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip";
+        var ip = await ClientIpAsync(context).ConfigureAwait(false);
         var now = _clock.GetUtcNow();
 
         if (_windows.Count > EvictionThreshold) EvictIdle(now);
@@ -192,6 +273,33 @@ public sealed class AuthRateLimiter
         {
             if (now - entry.Value.LastSeen > IdleEvictionAge) _windows.TryRemove(entry.Key, out _);
         }
+    }
+
+    /// <summary>
+    /// IP de origen efectiva. Con un proxy de confianza configurado, la IP del cliente viaja en el prefijo de
+    /// <c>X-Forwarded-For</c> que añade el proxy de borde (Render) y el valor firmado/no falsificable es el
+    /// último que escribió un salto de confianza. Se usa el más a la derecha que no sea de confianza: los
+    /// valores a su izquierda los controla el cliente y leerlos permitiría fabricarse una IP nueva por intento
+    /// y saltarse el límite. Sin proxy configurado se usa la IP de la conexión, como siempre.
+    /// </summary>
+    internal static ValueTask<string> ClientIpAsync(HttpContext context)
+    {
+        var connection = context.Connection.RemoteIpAddress;
+        var direct = connection?.ToString() ?? "sin-ip";
+        var trust = context.RequestServices?.GetService<TrustedProxies>();
+        if (trust is null || !trust.IsEnabled || connection is null) return ValueTask.FromResult(direct);
+
+        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
+        if (string.IsNullOrWhiteSpace(forwarded)) return ValueTask.FromResult(direct);
+
+        var chain = forwarded.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        for (var index = chain.Length - 1; index >= 0; index--)
+        {
+            if (!System.Net.IPAddress.TryParse(chain[index], out var address)) break;
+            if (!trust.Contains(address)) return ValueTask.FromResult(address.ToString());
+        }
+
+        return ValueTask.FromResult(direct);
     }
 
     /// <summary>

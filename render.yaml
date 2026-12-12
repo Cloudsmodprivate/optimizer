@@ -1,0 +1,35 @@
+# Blueprint de Render para el servidor de licencias de Cloud Modz Optimizer.
+#
+# Uso: Render → New → Blueprint → conecta el repositorio Cloudsmodprivate/optimizer.
+# Los valores marcados con sync: false se piden en el panel y nunca se guardan en el repositorio.
+services:
+  - type: web
+    name: cloudmodz-server
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerContext: .
+    dockerfilePath: server/Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: CLOUDMODZ_DATA_DIR
+        value: /var/data
+      - key: CLOUDMODZ_CHECKSUM_SECRET
+        sync: false
+      - key: CLOUDMODZ_OWNER_USER
+        sync: false
+      - key: CLOUDMODZ_OWNER_PASSWORD
+        sync: false
+      - key: CLOUDMODZ_GITHUB_TOKEN
+        sync: false
+      # Proxy de borde de Render: habilita X-Forwarded-For de confianza y desactiva la redirección HTTPS
+      # interna (la hace el proxy). No lo quites o el límite por IP verá solo la IP del proxy.
+      - key: CLOUDMODZ_TRUSTED_PROXIES
+        value: 10.0.0.0/8
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+    disk:
+      name: cloudmodz-data
+      mountPath: /var/data
+      sizeGB: 1

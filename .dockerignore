@@ -1,0 +1,17 @@
+# Contexto de compilación para server/Dockerfile (raíz del repositorio).
+**/bin/
+**/obj/
+.git/
+.gitignore
+.vs/
+.vscode/
+.idea/
+dist/
+artifacts/
+server/data/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.user
+**/TestResults/
+docs/
