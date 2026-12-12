@@ -34,9 +34,14 @@ ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
     ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_NOLOGO=1 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
-    CLOUDMODZ_DATA_DIR=/var/data
+    CLOUDMODZ_DATA_DIR=/app/data
 
 COPY --from=build /app/publish ./
+
+# La carpeta de datos debe existir y pertenecer al usuario sin privilegios antes de bajar de root:
+# /var no es escribible por APP_UID y crear el directorio en tiempo de ejecución da UnauthorizedAccessException.
+# Con disco persistente en Render basta montarlo en /app/data (ver render.yaml).
+RUN mkdir -p /app/data && chown -R $APP_UID:$APP_UID /app/data
 
 # Render enruta al contenedor por el puerto 8080 → déjalo fijo y sin privilegios.
 EXPOSE 8080

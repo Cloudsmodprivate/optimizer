@@ -13,8 +13,9 @@ services:
     healthCheckPath: /api/v1/health
     autoDeploy: true
     envVars:
+      # Debe coincidir con el mountPath del disco. La imagen ya trae /app/data creado y con permisos.
       - key: CLOUDMODZ_DATA_DIR
-        value: /var/data
+        value: /app/data
       - key: CLOUDMODZ_CHECKSUM_SECRET
         sync: false
       - key: CLOUDMODZ_OWNER_USER
@@ -31,5 +32,5 @@ services:
         value: Production
     disk:
       name: cloudmodz-data
-      mountPath: /var/data
+      mountPath: /app/data
       sizeGB: 1
