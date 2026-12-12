@@ -6,10 +6,12 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Contexto de compilación = raíz del repositorio (ver render.yaml: dockerContext).
-# Se copian primero los archivos de proyecto para aprovechar la caché de capas de Docker.
-COPY Directory.Build.props CloudModzOptimizer.slnx ./
+# Se copian primero los archivos de compilación para aprovechar la caché de capas de Docker.
+# Directory.Packages.props es obligatorio: las versiones de los paquetes están centralizadas ahí y sin él
+# `dotnet restore` falla con NU1008 (no se definen versiones en los PackageReference).
+COPY Directory.Build.props Directory.Packages.props CloudModzOptimizer.slnx ./
 COPY server/CloudModz.Server/CloudModz.Server.csproj server/CloudModz.Server/
-RUN dotnet restore server/CloudModz.Server/CloudModz.Server.csproj
+RUN dotnet restore server/CloudModz.Server/CloudModz.Server.csproj -r linux-x64
 
 COPY server/CloudModz.Server/ server/CloudModz.Server/
 # RID linux-x64 explícito: así el nativo de SQLite (libe_sqlite3.so) queda en la raíz de la publicación
@@ -18,6 +20,7 @@ RUN dotnet publish server/CloudModz.Server/CloudModz.Server.csproj \
         -c Release \
         -r linux-x64 \
         --self-contained false \
+        --no-restore \
         -o /app/publish \
         /p:UseAppHost=false \
         /p:DebugType=none
