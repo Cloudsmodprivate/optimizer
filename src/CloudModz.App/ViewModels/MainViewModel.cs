@@ -16,6 +16,9 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Índice de la sección "Cloud Modz Updater" en la navegación lateral.</summary>
     public const int UpdaterRoute = 17;
 
+    /// <summary>Índice de la sección "Procesador" en la navegación lateral.</summary>
+    public const int CpuRoute = 18;
+
     private readonly IServiceProvider _services;
     private readonly IHardwareDetector _detector;
     private readonly ILogger<MainViewModel> _logger;
@@ -131,6 +134,7 @@ public sealed class MainViewModel : ObservableObject
                     15 => _services.GetRequiredService<CleanupViewModel>(),
                     16 => _services.GetRequiredService<SettingsViewModel>(),
                     17 => _services.GetRequiredService<UpdaterViewModel>(),
+                    18 => _services.GetRequiredService<CpuMonitorViewModel>(),
                     _ => null
                 };
 
@@ -179,6 +183,9 @@ public sealed class MainViewModel : ObservableObject
             case GamingViewModel gaming:
                 gaming.Stop();
                 break;
+            case CpuMonitorViewModel cpu:
+                cpu.Stop();
+                break;
         }
     }
 
@@ -188,6 +195,7 @@ public sealed class MainViewModel : ObservableObject
         switch (view)
         {
             case DashboardViewModel dashboard:
+                dashboard.Navigate ??= route => SelectedIndex = route;
                 _ = dashboard.AnalyzeAsync(CancellationToken.None);
                 break;
             case QuickOptimizationViewModel quick:
@@ -225,6 +233,10 @@ public sealed class MainViewModel : ObservableObject
                 break;
             case DiagnosticsViewModel diagnostics:
                 _ = diagnostics.RefreshAsync(CancellationToken.None);
+                break;
+            case CpuMonitorViewModel cpu:
+                cpu.Navigate ??= route => SelectedIndex = route;
+                cpu.Start();
                 break;
         }
     }

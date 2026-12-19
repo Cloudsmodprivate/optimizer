@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Windows;
 using CloudModz.App.Mvvm;
+using CloudModz.App.Views;
 using CloudModz.Backup;
 using CloudModz.Infrastructure.Security;
 using Microsoft.Extensions.Logging;
@@ -130,11 +132,15 @@ public sealed class PcRecoveryViewModel : ObservableObject
     private async Task CreatePointAsync()
     {
         if (IsBusy) return;
+        var description = RestorePointWindow.Show(Application.Current?.MainWindow,
+            $"Cloud Modz - Recuperación - {DateTime.Now:dd/MM/yyyy HH:mm}");
+        if (string.IsNullOrWhiteSpace(description)) return;
+
         IsBusy = true;
         PointStatus = "Creando punto de restauración…";
         try
         {
-            var result = await _restorePoints.CreateAsync($"Cloud Modz · recuperación · {DateTime.Now:yyyy-MM-dd HH:mm}", CancellationToken.None);
+            var result = await _restorePoints.CreateAsync(description.Trim(), CancellationToken.None);
             PointStatus = result.Message;
             Status = result.Message;
             ProtectionEnabled = result.SystemProtectionEnabled;

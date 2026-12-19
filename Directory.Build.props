@@ -13,9 +13,9 @@
     <Company>Cloud Modz</Company>
     <Product>Cloud Modz Optimizer</Product>
     <Copyright>Copyright (c) 2026 Cloud Modz</Copyright>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <FileVersion>1.2.0.0</FileVersion>
     <SatelliteResourceLanguages>en;es</SatelliteResourceLanguages>
   </PropertyGroup>
 </Project>

@@ -198,19 +198,19 @@ Toda la secuencia, con publicación incluida:
 
 ## Publicar una versión
 
-1. Sube la versión en `src/CloudModz.App/CloudModz.App.csproj` (`<Version>`).
+1. Sube la versión en `Directory.Build.props` (`<Version>`, `AssemblyVersion` y `FileVersion`).
 2. Ejecuta `.\scripts\publicar.ps1`.
 3. Publica la release:
 
 ```powershell
-.\scripts\crear-release.ps1 -Version 1.1.0 -Notes docs/novedades-1.1.0.md
+.\scripts\crear-release.ps1 -Version 1.2.0 -Notes docs/novedades-1.2.0.md
 ```
 
 El script sube `CloudModzOptimizer.exe`, `CloudModzUpdater.exe` y `SHA256SUMS.txt`, y escribe en el
 cuerpo de la release:
 
 ```
-Version: 1.1.0
+Version: 1.2.0
 SHA256: <hash del ejecutable>
 UpdaterSHA256: <hash del actualizador>
 ```

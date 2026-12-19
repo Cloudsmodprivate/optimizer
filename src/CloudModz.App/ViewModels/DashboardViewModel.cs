@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Threading;
 using CloudModz.App.Mvvm;
+using CloudModz.App.Views;
 using CloudModz.App.Services;
 using CloudModz.Backup;
 using CloudModz.Core.Abstractions;
@@ -23,6 +25,16 @@ public sealed class FindingItem
 }
 
 public sealed record DashboardActivity(string Time, string Message, string Tone);
+
+/// <summary>Resumen real de una familia de ajustes para las tarjetas del panel.</summary>
+public sealed record DashboardCategory(string Name, int Applied, int Compatible, int Total)
+{
+    public string CountText => $"{Applied}/{Compatible}";
+    public string Detail => Compatible == 0
+        ? "Sin ajustes compatibles"
+        : $"{Compatible} compatibles · {Total} en catálogo";
+    public double Percent => Compatible == 0 ? 0 : Math.Clamp(Applied * 100d / Compatible, 0, 100);
+}
 
 public sealed class DashboardViewModel : ObservableObject
 {
@@ -121,11 +133,45 @@ public sealed class DashboardViewModel : ObservableObject
         RestorePointCommand = new AsyncRelayCommand(CreateRestorePointAsync, () => !IsBusy);
         UndoAllCommand = new AsyncRelayCommand(UndoAllAsync, () => !IsBusy);
         ToggleDetailsCommand = new RelayCommand(ToggleDetails);
+        OpenProcessorCommand = new RelayCommand(() => Navigate?.Invoke(MainViewModel.CpuRoute));
+        OpenSettingsCommand = new RelayCommand(() => Navigate?.Invoke(16));
     }
+
+    /// <summary>Permite abrir otras secciones sin acoplar el panel a la ventana principal.</summary>
+    public Action<int>? Navigate { get; set; }
 
     public ObservableCollection<FindingItem> Findings { get; } = [];
     public ObservableCollection<string> Activity { get; } = [];
     public ObservableCollection<DashboardActivity> RecentActivity { get; } = [];
+    public ObservableCollection<DashboardCategory> Categories { get; } = [];
+
+    private static readonly (string Name, TweakCategory[] Categories)[] CategoryGroups =
+    [
+        ("Sistema", [
+            TweakCategory.CpuOptimization, TweakCategory.GpuOptimization, TweakCategory.RamOptimization,
+            TweakCategory.WindowsPerformance, TweakCategory.WindowsResponsiveness, TweakCategory.PowerManagement,
+            TweakCategory.SystemConfiguration, TweakCategory.SystemStability, TweakCategory.ResourceManagement,
+            TweakCategory.AdvancedConfiguration, TweakCategory.MultimediaOptimization, TweakCategory.AudioOptimization,
+            TweakCategory.LaptopOptimization, TweakCategory.DesktopOptimization
+        ]),
+        ("Red", [
+            TweakCategory.NetworkOptimization, TweakCategory.InternetOptimization,
+            TweakCategory.DnsOptimization, TweakCategory.TcpIpConfiguration
+        ]),
+        ("Almacenamiento", [
+            TweakCategory.DiskOptimization, TweakCategory.SsdOptimization,
+            TweakCategory.HddOptimization, TweakCategory.SystemMaintenance
+        ]),
+        ("Juegos", [
+            TweakCategory.GamingOptimization, TweakCategory.CompetitiveGaming, TweakCategory.InputLatency,
+            TweakCategory.MouseOptimization, TweakCategory.KeyboardOptimization,
+            TweakCategory.DirectXOptimization, TweakCategory.GraphicsConfiguration
+        ]),
+        ("Privacidad", [
+            TweakCategory.Privacy, TweakCategory.Security, TweakCategory.WindowsDebloat,
+            TweakCategory.WindowsServices, TweakCategory.BackgroundProcesses, TweakCategory.StartupOptimization
+        ])
+    ];
 
     public bool ShowDetails
     {
@@ -200,6 +246,8 @@ public sealed class DashboardViewModel : ObservableObject
     public AsyncRelayCommand RestorePointCommand { get; }
     public AsyncRelayCommand UndoAllCommand { get; }
     public RelayCommand ToggleDetailsCommand { get; }
+    public RelayCommand OpenProcessorCommand { get; }
+    public RelayCommand OpenSettingsCommand { get; }
 
     public int HealthScore
     {
@@ -335,6 +383,16 @@ public sealed class DashboardViewModel : ObservableObject
             AppliedTweaks = statuses.Count(s => s.State == ApplyState.Applied);
             PendingTweaks = Math.Max(0, CompatibleTweaks - AppliedTweaks);
             AppliedTweaksText = $"{AppliedTweaks} aplicados de {TotalTweaks} detectados";
+
+            Categories.Clear();
+            foreach (var (name, categories) in CategoryGroups)
+            {
+                var group = categories.ToHashSet();
+                var inGroup = statuses.Where(s => group.Contains(s.Definition.Category)).ToList();
+                var groupCompatible = inGroup.Where(s => s.IsCompatible).ToList();
+                var groupApplied = groupCompatible.Count(s => s.State == ApplyState.Applied);
+                Categories.Add(new DashboardCategory(name, groupApplied, groupCompatible.Count, inGroup.Count));
+            }
 
             UptimeText = FormatUptime(TimeSpan.FromMilliseconds(Environment.TickCount64));
 
@@ -654,11 +712,15 @@ public sealed class DashboardViewModel : ObservableObject
 
     private async Task CreateRestorePointAsync()
     {
+        var description = RestorePointWindow.Show(Application.Current?.MainWindow,
+            $"Cloud Modz - Antes de optimizar - {DateTime.Now:dd/MM/yyyy HH:mm}");
+        if (string.IsNullOrWhiteSpace(description)) return;
+
         IsBusy = true;
         try
         {
             Status = "Creando punto de restauración…";
-            var result = await _restorePoints.CreateAsync("Cloud Modz Optimizer - Manual", CancellationToken.None);
+            var result = await _restorePoints.CreateAsync(description.Trim(), CancellationToken.None);
             Status = result.Message;
             AddActivity(result.Message);
         }

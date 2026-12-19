@@ -1,19 +1,19 @@
-# Registro de pruebas
+﻿# Registro de pruebas
 
-Equipo de pruebas: **Windows 11 build 26200 (25H2), x64, sesión de administrador**.
-AMD Ryzen 5 5500 (6 núcleos / 12 hilos) · NVIDIA GeForce RTX 3050 4 GB, driver 32.0.16.2147 ·
-15,87 GB DDR4 3200 · ASRock A520M-HDV · Samsung SSD 980 PRO 1 TB · ~108 GB libres de 930 GB.
+Equipo de pruebas: **Windows 11 build 26200 (25H2), x64, sesiÃ³n de administrador**.
+AMD Ryzen 5 5500 (6 nÃºcleos / 12 hilos) Â· NVIDIA GeForce RTX 3050 4 GB, driver 32.0.16.2147 Â·
+15,87 GB DDR4 3200 Â· ASRock A520M-HDV Â· Samsung SSD 980 PRO 1 TB Â· ~108 GB libres de 930 GB.
 
-Ejecutable probado: `dist\CloudModzOptimizer.exe` (66.281.236 bytes, autocontenido, `asInvoker`, sin consola).
-SHA-256: `0C9DFAF8D73A6436F94D05B68FFAA9403D85655F3E67C3663D189F5A1635F29D`.
+Ejecutable probado: `dist\CloudModzOptimizer.exe` (66.325.642 bytes, autocontenido, `asInvoker`, sin consola).
+SHA-256: `05B2D7A7A43AFDDB3AA083D7246DED8B2973D7BDBC5C0EBD62B45A1799B76D06`.
 
-## Compilación y publicación
+## CompilaciÃ³n y publicaciÃ³n
 
 | Prueba | Resultado |
 |---|---|
-| `dotnet build -c Release` | Correcto — 0 errores, 0 advertencias |
-| `dotnet publish ... -o dist` | Correcto — un único EXE autocontenido |
-| Arranque del ejecutable publicado | Abre sin runtime instalado y sin pedir elevación |
+| `dotnet build -c Release` | Correcto â€” 0 errores, 0 advertencias |
+| `dotnet publish ... -o dist` | Correcto â€” un Ãºnico EXE autocontenido |
+| Arranque del ejecutable publicado | Abre sin runtime instalado y sin pedir elevaciÃ³n |
 | Rutas absolutas de desarrollo dentro del EXE | No se incluyen; datos en `%LOCALAPPDATA%` |
 
 ## Pruebas automatizadas
@@ -22,112 +22,112 @@ SHA-256: `0C9DFAF8D73A6436F94D05B68FFAA9403D85655F3E67C3663D189F5A1635F29D`.
 
 | Prueba | Resultado |
 |---|---|
-| Catálogo: al menos 400 ajustes únicos | **422** |
-| Catálogo: al menos 220 ajustes de la ampliación universal | **221** |
-| Catálogo: identificadores únicos | Sin duplicados |
-| Catálogo: 35 categorías declaradas | 35 |
-| Catálogo: las 35 categorías tienen ajustes | 35 pobladas |
-| Catálogo: textos completos en cada ajuste | Sin vacíos ni ajustes sin cambios |
-| Catálogo: riesgo alto exige confirmación explícita | Correcto |
-| Catálogo: cada perfil agrupa suficientes ajustes | 4 perfiles base con 15 o más ajustes |
-| Catálogo: los cuatro perfiles base existen | Balanced, Gaming, Competitive, Performance |
-| Catálogo: ningún ajuste de seguridad crítica se desactiva | Sin coincidencias con Windefend, mpssvc, wuauserv, bits ni msiserver |
-| Clasificación: un equipo básico no se disfraza de gama alta | Correcto |
-| Clasificación: un equipo alto se clasifica con sus componentes reales | Correcto |
-| Curva de ventilación: nunca baja del mínimo ni supera el máximo | Correcto |
-| Curva de ventilación: una curva personalizada se normaliza y ordena | Correcto |
-| Curva de ventilación: un perfil sin puntos válidos cae en NORMAL | Correcto |
-| Preferencias: guardar y leer | Conserva "no volver a preguntar" y el último perfil |
+| CatÃ¡logo: al menos 400 ajustes Ãºnicos | **422** |
+| CatÃ¡logo: al menos 220 ajustes de la ampliaciÃ³n universal | **221** |
+| CatÃ¡logo: identificadores Ãºnicos | Sin duplicados |
+| CatÃ¡logo: 35 categorÃ­as declaradas | 35 |
+| CatÃ¡logo: las 35 categorÃ­as tienen ajustes | 35 pobladas |
+| CatÃ¡logo: textos completos en cada ajuste | Sin vacÃ­os ni ajustes sin cambios |
+| CatÃ¡logo: riesgo alto exige confirmaciÃ³n explÃ­cita | Correcto |
+| CatÃ¡logo: cada perfil agrupa suficientes ajustes | 4 perfiles base con 15 o mÃ¡s ajustes |
+| CatÃ¡logo: los cuatro perfiles base existen | Balanced, Gaming, Competitive, Performance |
+| CatÃ¡logo: ningÃºn ajuste de seguridad crÃ­tica se desactiva | Sin coincidencias con Windefend, mpssvc, wuauserv, bits ni msiserver |
+| ClasificaciÃ³n: un equipo bÃ¡sico no se disfraza de gama alta | Correcto |
+| ClasificaciÃ³n: un equipo alto se clasifica con sus componentes reales | Correcto |
+| Curva de ventilaciÃ³n: nunca baja del mÃ­nimo ni supera el mÃ¡ximo | Correcto |
+| Curva de ventilaciÃ³n: una curva personalizada se normaliza y ordena | Correcto |
+| Curva de ventilaciÃ³n: un perfil sin puntos vÃ¡lidos cae en NORMAL | Correcto |
+| Preferencias: guardar y leer | Conserva "no volver a preguntar" y el Ãºltimo perfil |
 | Preferencias: archivo corrupto no rompe el arranque | Vuelve a valores por defecto |
-| Diario: registra, marca reversión y filtra pendientes | Correcto |
-| Benchmark: la comparación distingue mejora y regresión | Más Mops/s = mejora; más latencia = regresión |
-| Benchmark: mide datos reales del equipo | 7 métricas medidas, todas positivas |
+| Diario: registra, marca reversiÃ³n y filtra pendientes | Correcto |
+| Benchmark: la comparaciÃ³n distingue mejora y regresiÃ³n | MÃ¡s Mops/s = mejora; mÃ¡s latencia = regresiÃ³n |
+| Benchmark: mide datos reales del equipo | 7 mÃ©tricas medidas, todas positivas |
 | Benchmark: guarda y recupera mediciones | Correcto |
-| CKU: una key generada se valida y conserva su identificador | Correcto; 19 símbolos aleatorios, checksum de 1 |
-| CKU: un carácter alterado rompe la suma de comprobación | Rechazo por `BadChecksum` |
+| CKU: una key generada se valida y conserva su identificador | Correcto; 19 sÃ­mbolos aleatorios, checksum de 1 |
+| CKU: un carÃ¡cter alterado rompe la suma de comprobaciÃ³n | Rechazo por `BadChecksum` |
 | CKU: longitud, prefijo y alfabeto se comprueban | Rechazo con su motivo |
-| CKU: mayúsculas, minúsculas y guiones se normalizan | Misma key canónica |
+| CKU: mayÃºsculas, minÃºsculas y guiones se normalizan | Misma key canÃ³nica |
 | CKU: las letras O, I y L se leen como 0 y 1 | Lookalikes aceptadas |
 | Licencias: el registro con servidor guarda la cuenta como servidor | `accounts.json` con `source: server` |
 | Licencias: la key duplicada en el servidor se rechaza con mensaje claro | `KeyInUse` sin cuenta local |
 | Licencias: key revocada y key caducada se distinguen | `KeyRevoked` y `Expired` |
 | Licencias: una key ligada a otro usuario no permite el alta | `KeyBoundToAnotherUser` |
-| Licencias: sin servidor no se inventa una entrada sin conexión | Nunca `Success` sin respuesta |
-| Licencias: la política del servidor se guarda con la versión mínima | `updateRequired` y `minimumVersion` |
-| Licencias: la validación rechazada por licencia caducada detiene el acceso | `Expired` |
+| Licencias: sin servidor no se inventa una entrada sin conexiÃ³n | Nunca `Success` sin respuesta |
+| Licencias: la polÃ­tica del servidor se guarda con la versiÃ³n mÃ­nima | `updateRequired` y `minimumVersion` |
+| Licencias: la validaciÃ³n rechazada por licencia caducada detiene el acceso | `Expired` |
 | Licencias: una cuenta CMZ1 antigua migra sin perder el archivo original | Copia `accounts.json.bak` |
-| GitHub: URL válida, normalizada y sin esquema seguro | Solo `https://github.com/usuario/repo` |
-| Versiones: SemVer ordena núcleo y pre-release | `1.4.0-beta.2 < 1.4.0` |
-| Descarga: una descarga cortada se reanuda con Range y termina íntegra | Hash final correcto |
+| GitHub: URL vÃ¡lida, normalizada y sin esquema seguro | Solo `https://github.com/usuario/repo` |
+| Versiones: SemVer ordena nÃºcleo y pre-release | `1.4.0-beta.2 < 1.4.0` |
+| Descarga: una descarga cortada se reanuda con Range y termina Ã­ntegra | Hash final correcto |
 | Descarga: un archivo con hash incorrecto se borra | `HashMismatch` sin dejar archivo |
-| Instalación: si el updater falla, la copia de seguridad restaura la versión anterior | Restauración verificada por hash |
-| Actualizaciones: repositorio inexistente, privado y límite de GitHub se explican | Mensajes propios, sin reintentos inútiles |
-| Actualizaciones: se detecta una versión nueva y se lee el hash publicado | `UpdateAvailable` con digest |
-| Actualizaciones: con la última versión instalada no se ofrece nada | `UpToDate` |
-| Actualizaciones: una política que exige actualizar bloquea antes de consultar GitHub | 0 peticiones HTTP |
+| InstalaciÃ³n: si el updater falla, la copia de seguridad restaura la versiÃ³n anterior | RestauraciÃ³n verificada por hash |
+| Actualizaciones: repositorio inexistente, privado y lÃ­mite de GitHub se explican | Mensajes propios, sin reintentos inÃºtiles |
+| Actualizaciones: se detecta una versiÃ³n nueva y se lee el hash publicado | `UpdateAvailable` con digest |
+| Actualizaciones: con la Ãºltima versiÃ³n instalada no se ofrece nada | `UpToDate` |
+| Actualizaciones: una polÃ­tica que exige actualizar bloquea antes de consultar GitHub | 0 peticiones HTTP |
 | Firma: un ejecutable sin firma Authenticode se detecta | No se declara de confianza |
-| Manifiesto: exige versión SemVer y hash SHA-256 publicados | Correcto |
+| Manifiesto: exige versiÃ³n SemVer y hash SHA-256 publicados | Correcto |
 | Licencias: valida la firma y rechaza una key manipulada | Correcto; cambiar un byte invalida la key |
 | Cuentas: registra, entra y no reutiliza la key en otra cuenta | Correcto |
-| Cuentas: la key semanal caduca a los 7 días y se puede renovar | La renovación añade 7 días |
-| Cuentas: un archivo dañado no se sobrescribe | Error de almacén y archivo original intacto |
+| Cuentas: la key semanal caduca a los 7 dÃ­as y se puede renovar | La renovaciÃ³n aÃ±ade 7 dÃ­as |
+| Cuentas: un archivo daÃ±ado no se sobrescribe | Error de almacÃ©n y archivo original intacto |
 
 **Resultado: 59 de 59 pruebas correctas en 88,5 s.** Ninguna prueba abre ventanas ni usa red: los
 clientes HTTP y del servidor de licencias se sustituyen por dobles en `TestingDoubles.cs`.
 
-Servidor: `dotnet test server\CloudModz.Server.Tests -c Release` → **110/110** pruebas correctas en 9 s.
+Servidor: `dotnet test server\CloudModz.Server.Tests -c Release` â†’ **110/110** pruebas correctas en 9 s.
 
-## Verificación sin abrir ventanas
+## VerificaciÃ³n sin abrir ventanas
 
 | Prueba | Resultado |
 |---|---|
-| `--catalog docs\biblioteca.csv` | 423 líneas (cabecera + 422 ajustes), CSV UTF-8 con BOM |
-| `--bench docs\benchmark-base.txt` | 7 métricas medidas y 1 no disponible, guardadas en el historial local |
-| `--render docs\capturas` | **20 PNG**: 17 secciones a 1380×860, acceso a 1000×700, actualizador y overlay |
-| `--diagnose` | Escribe `diagnostico.txt` junto al EXE, sin abrir ventanas; código de salida 0 |
+| `--catalog docs\biblioteca.csv` | 423 lÃ­neas (cabecera + 422 ajustes), CSV UTF-8 con BOM |
+| `--bench docs\benchmark-base.txt` | 7 mÃ©tricas medidas y 1 no disponible, guardadas en el historial local |
+| `--render docs\capturas` | **22 PNG**: 18 secciones a 1380Ã—860, acceso a 1000Ã—700, actualizador y overlay |
+| `--diagnose` | Escribe `diagnostico.txt` junto al EXE, sin abrir ventanas; cÃ³digo de salida 0 |
 
 Las capturas se generan dibujando la interfaz fuera de pantalla, sin abrir ventanas, para poder
-verificar el diseño mientras el equipo está en uso. No se aplica ninguna curva ni ajuste durante la
-verificación.
+verificar el diseÃ±o mientras el equipo estÃ¡ en uso. No se aplica ninguna curva ni ajuste durante la
+verificaciÃ³n.
 
-## Benchmark real (antes / después)
+## Benchmark real (antes / despuÃ©s)
 
-| Métrica | Pasada 1 | Pasada 2 | Unidad | Fuente |
+| MÃ©trica | Pasada 1 | Pasada 2 | Unidad | Fuente |
 |---|---|---|---|---|
-| CPU · 1 núcleo | 4191,6 | 4118,9 | Mops/s | Medido |
-| CPU · todos los núcleos | 15842,7 | 16386,3 | Mops/s | Medido |
-| Memoria · copia | 16,32 | 15,48 | GB/s | Medido |
-| Disco · escritura | 3089,5 | 3029,1 | MB/s | Medido |
-| Disco · lectura | 6405,1 | 6887,2 | MB/s | Medido |
+| CPU Â· 1 nÃºcleo | 4191,6 | 4118,9 | Mops/s | Medido |
+| CPU Â· todos los nÃºcleos | 15842,7 | 16386,3 | Mops/s | Medido |
+| Memoria Â· copia | 16,32 | 15,48 | GB/s | Medido |
+| Disco Â· escritura | 3089,5 | 3029,1 | MB/s | Medido |
+| Disco Â· lectura | 6405,1 | 6887,2 | MB/s | Medido |
 | Latencia de temporizador | 15,92 | 15,75 | ms | Medido |
 | Arranque de proceso | 17,6 | 17,1 | ms | Medido |
-| Presentación de GPU | no disponible | no disponible | — | No disponible |
+| PresentaciÃ³n de GPU | no disponible | no disponible | â€” | No disponible |
 
 La latencia de temporizador de ~15,7 ms confirma que el equipo usa el temporizador por defecto de
-15,6 ms: la medición detecta el efecto real que persiguen los ajustes de temporizador.
+15,6 ms: la mediciÃ³n detecta el efecto real que persiguen los ajustes de temporizador.
 
-## Catálogo y estado del equipo
+## CatÃ¡logo y estado del equipo
 
 | Prueba | Resultado |
 |---|---|
 | Ajustes cargados | 422 |
 | Ajustes compatibles | 417 en este equipo; los 5 restantes se bloquean con su motivo |
-| Ajustes que el sistema ya trae aplicados | 89 detectados por sonda (no por el diario de la aplicación) |
-| Diario de operaciones propio | 0 operaciones: esta instalación no ha aplicado cambios todavía |
-| Clasificación | MID-RANGE, 14/20; perfil sugerido BUDGET GAMING |
+| Ajustes que el sistema ya trae aplicados | 89 detectados por sonda (no por el diario de la aplicaciÃ³n) |
+| Diario de operaciones propio | 0 operaciones: esta instalaciÃ³n no ha aplicado cambios todavÃ­a |
+| ClasificaciÃ³n | MID-RANGE, 14/20; perfil sugerido BUDGET GAMING |
 
-## Refrigeración
+## RefrigeraciÃ³n
 
 | Prueba | Resultado |
 |---|---|
-| NVML disponible | Sí; GPU RTX 3050 y ventilador 1 |
-| Temperatura GPU | 46,0 °C leída por NVML en la captura final |
+| NVML disponible | SÃ­; GPU RTX 3050 y ventilador 1 |
+| Temperatura GPU | 46,0 Â°C leÃ­da por NVML en la captura final |
 | RPM | No expuesto por este modelo; se informa "no disponible", nunca se estima |
-| Zona térmica ACPI | No expuesta por la placa; WMI devuelve no disponible |
-| Curva editable | 480×200, puntos arrastrables, mínimo 20 % y máximo 100 %; 20–95 °C |
-| Perfiles de refrigeración | SILENCIOSO, NORMAL, RENDIMIENTO, GAMING, MÁXIMA REFRIGERACIÓN y PERSONALIZADO |
-| Límite de seguridad | Watchdog restaura el automático a 90 °C, sin temperatura o tras 3 escrituras fallidas |
-| Aplicación real de curva | **No ejecutada en esta pasada**: habría cambiado el ventilador real del equipo. La ruta de escritura es conservadora y verifica el porcentaje leído; si no coincide, devuelve el automático. |
+| Zona tÃ©rmica ACPI | No expuesta por la placa; WMI devuelve no disponible |
+| Curva editable | 480Ã—200, puntos arrastrables, mÃ­nimo 20 % y mÃ¡ximo 100 %; 20â€“95 Â°C |
+| Perfiles de refrigeraciÃ³n | SILENCIOSO, NORMAL, RENDIMIENTO, GAMING, MÃXIMA REFRIGERACIÃ“N y PERSONALIZADO |
+| LÃ­mite de seguridad | Watchdog restaura el automÃ¡tico a 90 Â°C, sin temperatura o tras 3 escrituras fallidas |
+| AplicaciÃ³n real de curva | **No ejecutada en esta pasada**: habrÃ­a cambiado el ventilador real del equipo. La ruta de escritura es conservadora y verifica el porcentaje leÃ­do; si no coincide, devuelve el automÃ¡tico. |
 
 ## Perfiles y capacidad
 
@@ -135,87 +135,87 @@ La latencia de temporizador de ~15,7 ms confirma que el equipo usa el temporizad
 |---|---|
 | Seis perfiles visibles | EQUILIBRADO, GAMING, COMPETITIVO, RENDIMIENTO, SILENCIOSO y PERSONALIZADO |
 | Diez perfiles por capacidad | ULTRA LOW-END, LOW-END, OLD PC, OFFICE PC, LAPTOP LOW SPEC, BUDGET GAMING, MID-RANGE, HIGH-END, COMPETITIVE GAMING, EXTREME PERFORMANCE |
-| Cada perfil muestra aplicados/total | Sí, con barra de progreso real |
-| Aplicar un perfil | Confirmación con lista y recuento; nunca aplica los no compatibles |
+| Cada perfil muestra aplicados/total | SÃ­, con barra de progreso real |
+| Aplicar un perfil | ConfirmaciÃ³n con lista y recuento; nunca aplica los no compatibles |
 | Revertir un perfil | Recorre solo los ajustes aplicados y usa el valor anterior del diario |
-| Recomendaciones | Calificación visible y motivo técnico; se descartan y persisten |
+| Recomendaciones | CalificaciÃ³n visible y motivo tÃ©cnico; se descartan y persisten |
 
 ## Acceso y licencias
 
 | Prueba | Resultado |
 |---|---|
-| Primer arranque sin cuentas | Abre en modo **Crea tu cuenta** con usuario, contraseña, confirmación y key |
-| Siguientes arranques | Abren en modo **Inicia sesión**; la key no se vuelve a pedir |
-| Contraseña incorrecta | Rechazada con el mismo mensaje que un usuario inexistente |
+| Primer arranque sin cuentas | Abre en modo **Crea tu cuenta** con usuario, contraseÃ±a, confirmaciÃ³n y key |
+| Siguientes arranques | Abren en modo **Inicia sesiÃ³n**; la key no se vuelve a pedir |
+| ContraseÃ±a incorrecta | Rechazada con el mismo mensaje que un usuario inexistente |
 | Usuario duplicado | Rechazado; no se crea una segunda cuenta con el mismo nombre |
 | Key duplicada | Rechazada dentro de este equipo; una key, una cuenta en `accounts.json` |
 | Plan Lifetime | Cuenta sin caducidad; el plan se muestra en la cabecera y en Ajustes |
-| Plan semanal | Caduca a los 7 días; el inicio de sesión avisa y ofrece renovar |
-| Renovación | Añade 7 días desde la caducidad actual o desde hoy si ya venció |
-| Cierre de sesión | Pide confirmación, libera la instancia y vuelve a abrir la pantalla de acceso |
-| Contraseña y key en disco | PBKDF2-SHA256 y hash SHA-256; no aparecen en claro en `accounts.json` |
-| Archivo de cuentas dañado | Error explícito; el archivo no se sobrescribe en silencio |
+| Plan semanal | Caduca a los 7 dÃ­as; el inicio de sesiÃ³n avisa y ofrece renovar |
+| RenovaciÃ³n | AÃ±ade 7 dÃ­as desde la caducidad actual o desde hoy si ya venciÃ³ |
+| Cierre de sesiÃ³n | Pide confirmaciÃ³n, libera la instancia y vuelve a abrir la pantalla de acceso |
+| ContraseÃ±a y key en disco | PBKDF2-SHA256 y hash SHA-256; no aparecen en claro en `accounts.json` |
+| Archivo de cuentas daÃ±ado | Error explÃ­cito; el archivo no se sobrescribe en silencio |
 | Firma de keys | ECDSA P-256/SHA-256; una key manipulada se rechaza |
 | Emisor local | `CloudModz.KeyGen lifetime` / `weekly` y `verify`; la clave privada no viaja en el EXE |
-| `verify` con key buena | `VÁLIDA`, plan, ID y fecha; código de salida 0 |
-| `verify` con key manipulada | `NO VÁLIDA`; código de salida 1 |
-| `verify --file` y tubería | Procesa un lote y devuelve 1 si alguna falla |
-| KeyGen sin argumentos | Abre el menú interactivo y no se cierra de golpe |
-| Límite real | La vinculación es local: copiar o editar `accounts.json` o usar otro equipo puede saltársela; no hay revocación remota |
+| `verify` con key buena | `VÃLIDA`, plan, ID y fecha; cÃ³digo de salida 0 |
+| `verify` con key manipulada | `NO VÃLIDA`; cÃ³digo de salida 1 |
+| `verify --file` y tuberÃ­a | Procesa un lote y devuelve 1 si alguna falla |
+| KeyGen sin argumentos | Abre el menÃº interactivo y no se cierra de golpe |
+| LÃ­mite real | La vinculaciÃ³n es local: copiar o editar `accounts.json` o usar otro equipo puede saltÃ¡rsela; no hay revocaciÃ³n remota |
 
-Las claves de entrega y el procedimiento de emisión están en `docs/LICENCIAS.md`.
+Las claves de entrega y el procedimiento de emisiÃ³n estÃ¡n en `docs/LICENCIAS.md`.
 
-## Seguridad y reversión
+## Seguridad y reversiÃ³n
 
 | Prueba | Resultado |
 |---|---|
-| Confirmación antes de aplicar | Diálogo con cantidad, lista, cambios, riesgos y reinicios |
+| ConfirmaciÃ³n antes de aplicar | DiÃ¡logo con cantidad, lista, cambios, riesgos y reinicios |
 | "No volver a preguntar" | Se guarda en `settings.json` y solo se aplica a riesgo bajo o moderado |
-| Riesgo alto o crítico | Vuelve a preguntar siempre, aunque esté marcado no volver a preguntar |
-| Reversión individual | El diario guarda el valor anterior y la interfaz la ofrece por operación |
-| Deshacer todo / modo recuperación | Recorre las operaciones aplicadas en orden inverso mediante el motor |
-| Reinicio | Nunca automático; se agrupa y se avisa con las opciones MÁS TARDE / REINICIAR AHORA |
-| Protecciones del sistema | Defender, firewall, Windows Update y servicios críticos fuera del catálogo |
+| Riesgo alto o crÃ­tico | Vuelve a preguntar siempre, aunque estÃ© marcado no volver a preguntar |
+| ReversiÃ³n individual | El diario guarda el valor anterior y la interfaz la ofrece por operaciÃ³n |
+| Deshacer todo / modo recuperaciÃ³n | Recorre las operaciones aplicadas en orden inverso mediante el motor |
+| Reinicio | Nunca automÃ¡tico; se agrupa y se avisa con las opciones MÃS TARDE / REINICIAR AHORA |
+| Protecciones del sistema | Defender, firewall, Windows Update y servicios crÃ­ticos fuera del catÃ¡logo |
 
-## Arranque y diagnóstico
+## Arranque y diagnÃ³stico
 
 | Prueba | Resultado |
 |---|---|
 | Splash con progreso real | Etapas medidas; no hay porcentajes inventados |
-| `startup.json` | Última ejecución, etapas, duración y fallo si lo hubo. La pasada automática no lo genera: lo escribe un arranque normal. |
-| `startup.log` | El código registra entrada, OS, arquitectura, .NET, ruta, argumentos, resultado del login y excepciones; se verificó su escritura con `--catalog` y `--diagnose`. |
-| Fallo de arranque | `Program.Main` y `OnStartup` capturan la excepción, escriben el registro y muestran la ruta del informe; no se cierran en silencio. |
-| Fallo de módulo | Se registra, se muestra el informe y la aplicación no se queda colgada |
-| Diagnóstico | Hardware, permisos, almacenamiento, módulos y hallazgos con severidad y solución |
+| `startup.json` | Ãšltima ejecuciÃ³n, etapas, duraciÃ³n y fallo si lo hubo. La pasada automÃ¡tica no lo genera: lo escribe un arranque normal. |
+| `startup.log` | El cÃ³digo registra entrada, OS, arquitectura, .NET, ruta, argumentos, resultado del login y excepciones; se verificÃ³ su escritura con `--catalog` y `--diagnose`. |
+| Fallo de arranque | `Program.Main` y `OnStartup` capturan la excepciÃ³n, escriben el registro y muestran la ruta del informe; no se cierran en silencio. |
+| Fallo de mÃ³dulo | Se registra, se muestra el informe y la aplicaciÃ³n no se queda colgada |
+| DiagnÃ³stico | Hardware, permisos, almacenamiento, mÃ³dulos y hallazgos con severidad y soluciÃ³n |
 | Informe exportable | `diagnostico-yyyyMMdd-HHmmss.txt` en la carpeta de datos |
-| Modo ligero | Sin splash y sin monitorización periódica; se puede activar en Ajustes |
+| Modo ligero | Sin splash y sin monitorizaciÃ³n periÃ³dica; se puede activar en Ajustes |
 
 ## Actualizaciones
 
 | Prueba | Resultado |
 |---|---|
-| URL inválida | Rechazada con mensaje claro antes de cualquier descarga |
-| Manifiesto incompleto o versión no válida | Rechazado sin descargar |
+| URL invÃ¡lida | Rechazada con mensaje claro antes de cualquier descarga |
+| Manifiesto incompleto o versiÃ³n no vÃ¡lida | Rechazado sin descargar |
 | Hash distinto | El archivo se descarta y no se ofrece instalar |
-| Firma Authenticode | Verificada con `WinVerifyTrust`; la cadena se comprueba sin conexión |
-| Sustitución del ejecutable | Renombra el actual a `.old`, copia y vuelve a comprobar el hash; si falla, restaura |
-| Datos del usuario | La actualización solo toca el EXE; no borra diario, preferencias, perfiles ni benchmarks |
+| Firma Authenticode | Verificada con `WinVerifyTrust`; la cadena se comprueba sin conexiÃ³n |
+| SustituciÃ³n del ejecutable | Renombra el actual a `.old`, copia y vuelve a comprobar el hash; si falla, restaura |
+| Datos del usuario | La actualizaciÃ³n solo toca el EXE; no borra diario, preferencias, perfiles ni benchmarks |
 
-No se pudo probar una descarga completa desde un servidor real porque todavía no hay hosting
+No se pudo probar una descarga completa desde un servidor real porque todavÃ­a no hay hosting
 publicado; el flujo se ha validado con manifiestos locales y pruebas unitarias del servicio.
 
 ## Matriz real / simulado
 
-| Área | Estado de la prueba |
+| Ãrea | Estado de la prueba |
 |---|---|
-| Hardware, temperaturas, benchmark, diario y catálogo | **Real** en este equipo |
-| Escritura de curva de ventilación | **No ejecutada** para no alterar el hardware; validada por revisión de código y pruebas de curva |
-| Clasificación de equipos muy básicos / altos | **Simulada** con instantáneas de hardware sintéticas en las pruebas |
-| Actualización desde servidor | **No probada** de extremo a extremo; no hay hosting |
+| Hardware, temperaturas, benchmark, diario y catÃ¡logo | **Real** en este equipo |
+| Escritura de curva de ventilaciÃ³n | **No ejecutada** para no alterar el hardware; validada por revisiÃ³n de cÃ³digo y pruebas de curva |
+| ClasificaciÃ³n de equipos muy bÃ¡sicos / altos | **Simulada** con instantÃ¡neas de hardware sintÃ©ticas en las pruebas |
+| ActualizaciÃ³n desde servidor | **No probada** de extremo a extremo; no hay hosting |
 
 ## Notas
 
-- El FPS por juego no se simula: requiere captura ETW por proceso y se mostrará como no disponible
-  mientras no exista esa instrumentación.
-- Los ajustes que necesitan administrador indican la elevación; nunca se finge que se aplicaron.
-- No se desactivan Defender en tiempo real, firewall, Windows Update ni servicios críticos.
+- El FPS por juego no se simula: requiere captura ETW por proceso y se mostrarÃ¡ como no disponible
+  mientras no exista esa instrumentaciÃ³n.
+- Los ajustes que necesitan administrador indican la elevaciÃ³n; nunca se finge que se aplicaron.
+- No se desactivan Defender en tiempo real, firewall, Windows Update ni servicios crÃ­ticos.

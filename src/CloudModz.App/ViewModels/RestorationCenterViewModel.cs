@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Windows;
 using CloudModz.App.Mvvm;
+using CloudModz.App.Views;
 using CloudModz.App.Services;
 using CloudModz.Backup;
 using CloudModz.Core.Abstractions;
@@ -211,11 +213,14 @@ public sealed class RestorationCenterViewModel : ObservableObject
     private async Task CreatePointAsync()
     {
         if (IsBusy) return;
+        var description = RestorePointWindow.Show(Application.Current?.MainWindow,
+            $"Cloud Modz - Manual - {DateTime.Now:dd/MM/yyyy HH:mm}");
+        if (string.IsNullOrWhiteSpace(description)) return;
+
         IsBusy = true;
         try
         {
-            var description = $"Cloud Modz · manual · {DateTime.Now:yyyy-MM-dd HH:mm}";
-            var result = await _restorePoints.CreateAsync(description, CancellationToken.None);
+            var result = await _restorePoints.CreateAsync(description.Trim(), CancellationToken.None);
             Status = result.Message;
             if (result.Created)
             {

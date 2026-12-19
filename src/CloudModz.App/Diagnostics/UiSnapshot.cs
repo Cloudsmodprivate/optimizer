@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -7,6 +7,7 @@ using CloudModz.App.Services;
 using CloudModz.App.ViewModels;
 using CloudModz.App.Views;
 using CloudModz.Infrastructure.Licensing;
+using CloudModz.Infrastructure.Persistence;
 using CloudModz.Update.Policy;
 using LicenseServerOptions = CloudModz.Licensing.LicenseServerOptions;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,7 +56,8 @@ public static class UiSnapshot
             (14, "recuperacion.png"),
             (15, "limpieza.png"),
             (16, "ajustes.png"),
-            (17, "actualizador.png")
+            (17, "actualizador.png"),
+            (MainViewModel.CpuRoute, "procesador.png")
         };
 
         foreach (var (index, file) in routes)
@@ -65,10 +67,24 @@ public static class UiSnapshot
             Save(shell, Path.Combine(outputDirectory, file));
         }
 
+        var restoreDialog = new RestorePointWindow("Cloud Modz - Antes de optimizar - 12/12/2026 19:10");
+        if (restoreDialog.Content is FrameworkElement restoreShell)
+        {
+            restoreDialog.Content = null;
+            SaveElement(restoreShell, Path.Combine(outputDirectory, "punto-restauracion.png"), 560, 470, null);
+        }
+
         var loginAuth = new AuthenticationService(
             Path.Combine(Path.GetTempPath(), "cloudmodz-render-" + Guid.NewGuid().ToString("N"), "accounts.json"));
+        var settings = services.GetRequiredService<UserSettingsStore>().Load();
+        // Mismo servidor que usa la aplicación real: la captura del acceso debe mostrar el servidor con el
+        // que los usuarios van a hablar, no uno fijo de desarrollo.
+        var loginOptions = new LicenseServerOptions(
+            App.ResolveServerUrl(settings.ServerUrl, LicenseServerOptions.DefaultBaseUrl),
+            TimeSpan.FromHours(Math.Clamp(settings.GraceHours, 1, 24 * 30)),
+            TimeSpan.FromSeconds(8));
         var loginGateway = new ServerAwareLicensingGateway(
-            new LicensingClient(loginAuth, null, LicenseServerOptions.Default, new PolicyStore(), new SessionTokenStore(), "render"), loginAuth);
+            new LicensingClient(loginAuth, null, loginOptions, new PolicyStore(), new SessionTokenStore(), "render"), loginAuth);
         var loginWindow = new LoginWindow(loginGateway);
         if (loginWindow.Content is FrameworkElement loginShell)
         {

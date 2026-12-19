@@ -172,7 +172,7 @@
                         </StackPanel>
 
                         <Grid Grid.Row="2">
-                            <TextBlock Text="v1.1.0  ·  Windows 10 / 11" FontSize="9.5"
+                            <TextBlock Text="v1.2.0  ·  Windows 10 / 11" FontSize="9.5"
                                        Foreground="{StaticResource TextMuted}" VerticalAlignment="Bottom" />
                             <TextBlock Text="ACCESO" FontSize="9" FontWeight="SemiBold"
                                        Foreground="{StaticResource AccentBright}" HorizontalAlignment="Right"

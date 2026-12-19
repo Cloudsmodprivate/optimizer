@@ -46,7 +46,8 @@ public sealed class SettingsViewModel : ObservableObject
 
         _startWithWindows = IsRegisteredForStartup();
         var loaded = settings.Load();
-        _serverUrl = loaded.ServerUrl;
+        // Se muestra la dirección que la app usa de verdad: la guardada o, si está vacía, la de por defecto.
+        _serverUrl = App.ResolveServerUrl(loaded.ServerUrl, CloudModz.Licensing.LicenseServerOptions.DefaultBaseUrl);
         _manifestUrl = loaded.UpdateManifestUrl;
         _lightweight = loaded.LightweightMode;
 
@@ -99,7 +100,9 @@ public sealed class SettingsViewModel : ObservableObject
         set => Set(ref _serverUrl, value);
     }
 
-    public string ServerUrlHint => "Vacío usa http://localhost:5080. En producción, la URL HTTPS del servidor de licencias.";
+    public string ServerUrlHint =>
+        $"Servidor en uso. Si lo dejas vacío se usa {CloudModz.Licensing.LicenseServerOptions.DefaultBaseUrl}. " +
+        "Reinicia la aplicación después de cambiarlo.";
 
     public string ManifestUrl
     {
@@ -273,7 +276,7 @@ public sealed class SettingsViewModel : ObservableObject
         _settings.Save(settings);
         ServerUrl = value;
         Status = value.Length == 0
-            ? "Servidor vacío: se usará http://localhost:5080."
+            ? $"Servidor vacío: se usa {CloudModz.Licensing.LicenseServerOptions.DefaultBaseUrl}."
             : "Servidor de licencias guardado. Reinicia la aplicación para usarlo.";
     }
 

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Interop;
@@ -353,9 +353,7 @@ public partial class App : Application
         services.AddSingleton<IGitHubReleaseClient>(sp =>
         {
             var settings = sp.GetRequiredService<Infrastructure.Persistence.UserSettingsStore>().Load();
-            var api = string.IsNullOrWhiteSpace(settings.ServerUrl)
-                ? LicenseServerOptions.DefaultBaseUrl
-                : settings.ServerUrl.Trim();
+            var api = ResolveServerUrl(settings.ServerUrl, LicenseServerOptions.DefaultBaseUrl);
             return new GitHubReleaseClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, api);
         });
         services.AddSingleton(sp => new UpdaterService(
@@ -372,6 +370,8 @@ public partial class App : Application
 
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<Services.LiveMetricsService>();
+        services.AddSingleton<Services.CpuMonitorService>();
+        services.AddTransient<CpuMonitorViewModel>();
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<TweaksViewModel>();
         services.AddTransient<BenchmarksViewModel>();
@@ -574,9 +574,24 @@ public partial class App : Application
     {
         var store = new Infrastructure.Persistence.UserSettingsStore();
         var settings = store.Load();
-        var url = string.IsNullOrWhiteSpace(settings.ServerUrl) ? LicenseServerOptions.DefaultBaseUrl : settings.ServerUrl.Trim();
+        var url = ResolveServerUrl(settings.ServerUrl, LicenseServerOptions.DefaultBaseUrl);
         var grace = TimeSpan.FromHours(Math.Clamp(settings.GraceHours, 1, 24 * 30));
         return new LicenseServerOptions(url, grace, TimeSpan.FromSeconds(8));
+    }
+
+    /// <summary>
+    /// URL efectiva del servidor. Vacía usa <see cref="LicenseServerOptions.DefaultBaseUrl"/>. Un binario
+    /// publicado ignora además <c>http://localhost</c>: esa dirección solo funciona en el equipo del
+    /// desarrollador y dejaría a los usuarios sin poder entrar.
+    /// </summary>
+    internal static string ResolveServerUrl(string? savedUrl, string defaultUrl)
+    {
+        var candidate = string.IsNullOrWhiteSpace(savedUrl) ? defaultUrl : savedUrl.Trim();
+        if (!LicenseServerOptions.IsValidBaseUrl(candidate)) return defaultUrl;
+
+        var isLoopback = Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            && (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
+        return isLoopback && LicenseServerOptions.IsPublished ? defaultUrl : candidate;
     }
 
     private static LicensingClient CreateLicensing(string accountsPath, AuthenticationService authentication)
