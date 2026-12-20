@@ -81,7 +81,7 @@ try {
     )
 
     $body = if ($Notes -and (Test-Path -LiteralPath $Notes)) {
-        Get-Content -LiteralPath $Notes -Raw
+        Get-Content -LiteralPath $Notes -Raw -Encoding UTF8
     } else {
         "## Cloud Modz Optimizer $Version`n`n- Actualización publicada desde el repositorio oficial."
     }
