@@ -154,6 +154,15 @@ public sealed class LicenseRepository
             await command.RunAsync(token).ConfigureAwait(false);
         }, ct);
 
+    public Task UpdateNoteAsync(string id, string? note, CancellationToken ct = default) =>
+        _db.ExecuteAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE licenses SET note = $note, updated_at = $now WHERE id = $id;")
+                .Add("$note", note).Add("$now", ServerClock.Now(_clock)).Add("$id", id);
+            await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
     public Task SetMaxDevicesAsync(string id, int maxDevices, CancellationToken ct = default) =>
         _db.ExecuteAsync(async (conn, token) =>
         {

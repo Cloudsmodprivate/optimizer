@@ -39,6 +39,34 @@
             <Setter Property="Height" Value="41" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="12,0,40,0" />
+        </Style>
+
+        <Style x:Key="PasswordReveal" TargetType="ToggleButton">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ToolTip" Value="Mostrar u ocultar la contraseña" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Root" Background="Transparent" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#13243A" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#163252" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="LoginLink" TargetType="Button" BasedOn="{StaticResource LinkButton}">
@@ -172,7 +200,7 @@
                         </StackPanel>
 
                         <Grid Grid.Row="2">
-                            <TextBlock Text="v1.2.0  ·  Windows 10 / 11" FontSize="9.5"
+                            <TextBlock Text="v1.3.0  ·  Windows 10 / 11" FontSize="9.5"
                                        Foreground="{StaticResource TextMuted}" VerticalAlignment="Bottom" />
                             <TextBlock Text="ACCESO" FontSize="9" FontWeight="SemiBold"
                                        Foreground="{StaticResource AccentBright}" HorizontalAlignment="Right"
@@ -217,15 +245,43 @@
                                      MaxLength="24" />
 
                             <TextBlock Text="CONTRASEÑA" Style="{StaticResource FieldLabel}" Margin="1,14,0,6" />
-                            <PasswordBox x:Name="PasswordBox" Style="{StaticResource InputPassword}"
-                                         PasswordChanged="OnPasswordChanged"
+                            <Grid>
+                                <PasswordBox x:Name="PasswordBox" Style="{StaticResource InputPassword}"
+                                             PasswordChanged="OnPasswordChanged"
+                                             IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}" />
+                                <TextBox x:Name="PasswordPlainBox" Style="{StaticResource InputBox}"
+                                         Padding="12,0,40,0" Visibility="Collapsed"
+                                         TextChanged="OnPasswordPlainChanged"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}" />
+                                <ToggleButton x:Name="PasswordRevealButton" Style="{StaticResource PasswordReveal}"
+                                              HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                              Checked="OnPasswordRevealChecked" Unchecked="OnPasswordRevealUnchecked"
+                                              ToolTip="Mostrar u ocultar la contraseña">
+                                    <Path x:Name="PasswordRevealIcon" Data="{StaticResource IconEye}" Width="16" Height="16"
+                                          Stretch="Uniform" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5"
+                                          StrokeLineJoin="Round" Fill="Transparent" />
+                                </ToggleButton>
+                            </Grid>
 
                             <StackPanel Visibility="{Binding ShowConfirmField, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="CONFIRMAR CONTRASEÑA" Style="{StaticResource FieldLabel}" Margin="1,14,0,6" />
-                                <PasswordBox x:Name="ConfirmPasswordBox" Style="{StaticResource InputPassword}"
-                                             PasswordChanged="OnConfirmPasswordChanged"
+                                <Grid>
+                                    <PasswordBox x:Name="ConfirmPasswordBox" Style="{StaticResource InputPassword}"
+                                                 PasswordChanged="OnConfirmPasswordChanged"
+                                                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}" />
+                                    <TextBox x:Name="ConfirmPasswordPlainBox" Style="{StaticResource InputBox}"
+                                             Padding="12,0,40,0" Visibility="Collapsed"
+                                             TextChanged="OnConfirmPasswordPlainChanged"
                                              IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}" />
+                                    <ToggleButton x:Name="ConfirmPasswordRevealButton" Style="{StaticResource PasswordReveal}"
+                                                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                                  Checked="OnPasswordRevealChecked" Unchecked="OnPasswordRevealUnchecked"
+                                                  ToolTip="Mostrar u ocultar la contraseña">
+                                        <Path x:Name="ConfirmPasswordRevealIcon" Data="{StaticResource IconEye}" Width="16" Height="16"
+                                              Stretch="Uniform" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5"
+                                              StrokeLineJoin="Round" Fill="Transparent" />
+                                    </ToggleButton>
+                                </Grid>
                             </StackPanel>
 
                             <StackPanel Visibility="{Binding ShowKeyField, Converter={StaticResource BoolToVisibility}}">
@@ -238,6 +294,13 @@
                                 <TextBlock Text="{Binding KeyHint}" FontSize="10" Foreground="{StaticResource TextMuted}"
                                            TextWrapping="Wrap" Margin="1,6,0,0" LineHeight="15" />
                             </StackPanel>
+
+                            <CheckBox Style="{StaticResource CheckBoxBase}" Margin="1,14,0,0"
+                                      IsChecked="{Binding RememberMe, Mode=TwoWay}"
+                                      Visibility="{Binding ShowRememberAction, Converter={StaticResource BoolToVisibility}}"
+                                      IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
+                                      FontSize="11.5"
+                                      Content="Recordar usuario y contraseña en este equipo" />
 
                             <Border Visibility="{Binding HasOfflineNotice, Converter={StaticResource BoolToVisibility}}"
                                     Background="#1A1406" BorderBrush="#3A2E12" BorderThickness="1"
@@ -282,7 +345,7 @@
                             <Button Content="Vincular esta cuenta al servidor" Style="{StaticResource LoginLink}"
                                     Command="{Binding MigrateCommand}" HorizontalAlignment="Left" Margin="0,12,0,0"
                                     Visibility="{Binding MigrationOffered, Converter={StaticResource BoolToVisibility}}" />
-                            <Button Style="{StaticResource PrimaryButton}" Height="44" Margin="0,16,0,0"
+                            <Button x:Name="SubmitButton" Style="{StaticResource PrimaryButton}" Height="44" Margin="0,16,0,0"
                                     Content="{Binding PrimaryLabel}" Command="{Binding SubmitCommand}"
                                     IsDefault="True" />
 

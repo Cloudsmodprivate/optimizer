@@ -1,4 +1,21 @@
-﻿# Estado del proyecto
+# Estado del proyecto
+
+## Actualización 1.3.0 — Owner Control Center
+
+- **Servidor**: panel admin con 14 secciones, RBAC de 16 permisos, 2FA TOTP, kill switch y
+  mantenimiento persistidos, backups AES-256-GCM con restauración verificada, analíticas CSV/PDF,
+  notificaciones, registro de 422 optimizaciones, auditoría enriquecida y seguridad.
+- **Cliente WPF**: notificaciones del servidor en la campana, bloqueo de optimizaciones deshabilitadas,
+  reporte de uso real, manejo de códigos `EMERGENCY_STOP`/`MAINTENANCE`/bloqueos y bóveda DPAPI
+  corregida (usuario y contraseña cifrados).
+- **Pruebas**: 65/65 cliente y 130/130 servidor (20 escenarios del Owner Control Center).
+- **Versión**: 1.3.0 en `Directory.Build.props`, servidor, cliente y actualizador.
+- Documentación: [`CENTRO_CONTROL.md`](CENTRO_CONTROL.md), [`TECNICA.md`](TECNICA.md),
+  [`PRUEBAS_CENTRO_CONTROL.md`](PRUEBAS_CENTRO_CONTROL.md) y [`novedades-1.3.0.md`](novedades-1.3.0.md).
+
+El contenido siguiente es el estado histórico de la versión 1.2.0.
+
+## Estado histórico 1.2.0
 
 Ãšltima actualizaciÃ³n: compilaciÃ³n Release con **0 errores y 0 advertencias**, **59 de 59 pruebas**
 del cliente y **110 de 110** del servidor correctas, y ejecutable portable verificado con `--catalog`,

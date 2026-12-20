@@ -53,6 +53,10 @@ public sealed class Startup
         services.AddSingleton<AuditRepository>();
         services.AddSingleton<DeviceRepository>();
         services.AddSingleton<UpdateRepository>();
+        services.AddSingleton<MaintenanceRepository>();
+        services.AddSingleton<ControlCenterRepository>();
+        services.AddSingleton<ContentRepository>();
+        services.AddSingleton<AnalyticsRepository>();
 
         services.AddSingleton<KeyFormatService>();
         services.AddSingleton<PasswordHasher>();
@@ -64,7 +68,13 @@ public sealed class Startup
         services.AddSingleton<UpdatePolicyService>();
         services.AddSingleton<OwnerAuthService>();
         services.AddSingleton<GitHubService>();
+        services.AddSingleton<TotpService>();
+        services.AddSingleton<SystemStateService>();
+        services.AddSingleton<AdminAccessService>();
+        services.AddSingleton<MetricsService>();
+        services.AddSingleton<AnalyticsService>();
         services.AddSingleton<SeedService>();
+        services.AddSingleton<BackupService>();
         services.AddSingleton<ClientApi>();
         services.AddSingleton<DownloadTokenService>();
         services.AddSingleton(new AuthRateLimiter(options));
@@ -133,6 +143,7 @@ public sealed class Startup
             app.UseHttpsRedirection();
 
         app.UseExceptionHandler();
+        app.UseMiddleware<RequestMetricsMiddleware>();
         app.UseMiddleware<SecurityHeadersMiddleware>();
         // Ventana por IP (minuto y hora) y por cuenta de /api/v1/auth/*, con 429, Retry-After y code = RATE_LIMITED.
         app.UseMiddleware<RateLimitRejectionMiddleware>();
@@ -154,6 +165,7 @@ public sealed class Startup
             endpoints.MapClientEndpoints();
             endpoints.MapLicenseEndpoints();
             endpoints.MapOwnerEndpoints();
+            endpoints.MapControlCenterEndpoints();
         });
     }
 }

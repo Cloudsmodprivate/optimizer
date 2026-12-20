@@ -151,7 +151,11 @@ public sealed class LicenseService
         if (license.ExpiresUtc is { } expires && expires <= now)
             return (false, "LICENSE_EXPIRED", "La licencia ha caducado. Activa una key de renovación.");
 
-        if (binding is null || binding.Status != BindingStatus.Active)
+        if (binding is null)
+            return (false, "DEVICE_NOT_BOUND", "Este equipo ya no está vinculado a la licencia.");
+        if (binding.Status == BindingStatus.Blocked)
+            return (false, "DEVICE_BLOCKED", "Este equipo está bloqueado para esta licencia.");
+        if (binding.Status != BindingStatus.Active)
             return (false, "DEVICE_NOT_BOUND", "Este equipo ya no está vinculado a la licencia.");
 
         if (binding.DeviceId != deviceId)
@@ -353,6 +357,14 @@ public sealed class LicenseService
                     var boundToUser = await conn.Command("""
                         SELECT COUNT(*) FROM license_bindings WHERE license_id = $license AND user_id = $user;
                         """, transaction).Add("$license", incoming.Id).Add("$user", user.Id).ScalarLongAsync(token).ConfigureAwait(false);
+                    if (boundToUser > 0)
+                    {
+                        // Reactivación idempotente con la key que ya es de la cuenta: no suma días ni cambia la
+                        // fecha de expiración (evita días gratis al repetir la misma key).
+                        var own = await _licenses.GetByIdAsync(incoming.Id, conn, transaction, token).ConfigureAwait(false) ?? incoming;
+                        return ServiceResult<(LicenseRecord, int)>.Success((own, 0));
+                    }
+
                     if (boundToUser == 0)
                     {
                         // Key nueva del lote: pasa a ser la licencia de la cuenta. Los días se suman sobre la
@@ -651,8 +663,75 @@ public sealed class LicenseService
         return ServiceResult<LicenseView>.Success(await ToViewAsync(updated, ct).ConfigureAwait(false));
     }
 
+    /// <summary>
+    /// Amplía la vigencia de una licencia (días adicionales, fecha fija o vitalicia) y permite actualizar la
+    /// nota. Una licencia revocada no se puede ampliar; una expirada vuelve a ACTIVE si la nueva fecha es futura.
+    /// </summary>
+    public async Task<ServiceResult<LicenseView>> ExtendAsync(string licenseId, int? addDays, DateTimeOffset? expiresUtc,
+        bool lifetime, string? note, string actor, string? ip, CancellationToken ct)
+    {
+        var license = await _licenses.GetByIdAsync(licenseId, ct: ct).ConfigureAwait(false);
+        if (license is null) return ServiceResult<LicenseView>.NotFound("LICENSE_NOT_FOUND", "La licencia no existe.");
+        if (license.Status == LicenseStatus.Revoked)
+            return ServiceResult<LicenseView>.Conflict("LICENSE_REVOKED", "Una licencia revocada no se puede ampliar ni reactivar.");
+        if (!lifetime && addDays is null && expiresUtc is null && note is null)
+            return ServiceResult<LicenseView>.BadRequest("NO_CHANGES", "Indica días a añadir, nueva fecha, vitalicia o una nota.");
+        if (addDays is < 1 or > 3650)
+            return ServiceResult<LicenseView>.BadRequest("INVALID_DURATION", "addDays debe estar entre 1 y 3650.");
+        if (note is { Length: > 300 })
+            return ServiceResult<LicenseView>.BadRequest("NOTE_TOO_LONG", "La nota no puede superar 300 caracteres.");
+
+        var now = _clock.GetUtcNow();
+        if (expiresUtc is { } fixedExpiry && fixedExpiry <= now)
+            return ServiceResult<LicenseView>.BadRequest("INVALID_EXPIRY", "La nueva fecha de expiración debe estar en el futuro.");
+
+        var newExpiry = license.ExpiresUtc;
+        int? newDuration = license.DurationDays;
+        if (lifetime)
+        {
+            newExpiry = null;
+            newDuration = null;
+        }
+        else if (expiresUtc is { } chosen)
+        {
+            newExpiry = chosen;
+            newDuration = null;
+        }
+        else if (addDays is { } days)
+        {
+            var baseline = license.ExpiresUtc is { } current && current > now ? current : now;
+            newExpiry = baseline.AddDays(days);
+            newDuration = license.DurationDays is { } existing ? existing + days : days;
+        }
+
+        var newStatus = license.Status;
+        if (license.Status == LicenseStatus.Expired && newExpiry is { } expiry && expiry > now)
+            newStatus = LicenseStatus.Active;
+        if (license.Status == LicenseStatus.Expired && newExpiry is null)
+            newStatus = LicenseStatus.Active;
+
+        await _db.ExecuteAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE licenses SET expires_utc = $expires, duration_days = $duration, status = $status, " +
+                "expires_notified = 0, note = COALESCE($note, note), updated_at = $now WHERE id = $id;")
+                .Add("$expires", TimeText.FormatUtc(newExpiry)).Add("$duration", newDuration).Add("$status", newStatus)
+                .Add("$note", string.IsNullOrWhiteSpace(note) ? null : note.Trim()).Add("$now", NowText()).Add("$id", license.Id);
+            await command.RunAsync(token).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+
+        await _audit.WriteRichAsync(new AuditWrite(AuditActions.LicenseExtended, actor, license.Id,
+            $"Vigencia actualizada: {(newExpiry is null ? "vitalicia" : TimeText.FormatUtc(newExpiry))}" +
+            (license.Status != newStatus ? $" · estado {license.Status} -> {newStatus}" : string.Empty), ip,
+            Category: AuditCategories.Licenses, OldValue: license.ExpiresUtc is null ? "lifetime" : TimeText.FormatUtc(license.ExpiresUtc),
+            NewValue: newExpiry is null ? "lifetime" : TimeText.FormatUtc(newExpiry), Reason: note), ct).ConfigureAwait(false);
+
+        var updated = await _licenses.GetByIdAsync(license.Id, ct: ct).ConfigureAwait(false) ?? license;
+        return ServiceResult<LicenseView>.Success(await ToViewAsync(updated, ct).ConfigureAwait(false));
+    }
+
     /// <summary>Revoca permanentemente: libera bindings, revoca sesiones y bloquea el estado para siempre.</summary>
-    public async Task<ServiceResult<LicenseView>> RevokeAsync(string licenseId, string actor, string? ip, CancellationToken ct)
+    public async Task<ServiceResult<LicenseView>> RevokeAsync(string licenseId, string actor, string? ip, CancellationToken ct, string? reason = null)
     {
         var license = await _licenses.GetByIdAsync(licenseId, ct: ct).ConfigureAwait(false);
         if (license is null) return ServiceResult<LicenseView>.NotFound("LICENSE_NOT_FOUND", "La licencia no existe.");
@@ -681,8 +760,10 @@ public sealed class LicenseService
                     await sessions.RunAsync(token).ConfigureAwait(false);
                 }
 
-                await _audit.WriteAsync(conn, transaction, AuditActions.LicenseRevoked, actor, license.Id,
-                    "Revocación permanente; bindings liberados y sesiones revocadas", ip, token).ConfigureAwait(false);
+                await _audit.WriteRichAsync(conn, transaction, new AuditWrite(AuditActions.LicenseRevoked, actor, license.Id,
+                    "Revocación permanente; bindings liberados y sesiones revocadas", ip, Category: AuditCategories.Licenses,
+                    OldValue: license.Status, NewValue: LicenseStatus.Revoked, Result: "success",
+                    Reason: string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()), token).ConfigureAwait(false);
                 return 0;
             }, ct).ConfigureAwait(false);
         }

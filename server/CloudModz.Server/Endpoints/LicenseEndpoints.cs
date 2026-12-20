@@ -34,28 +34,40 @@ public static class LicenseEndpoints
     /// </summary>
     private static async Task<IResult> ValidateAsync(HttpContext context, ValidateRequest? request, SessionService sessions,
         UserService users, LicenseService licenses, LicenseRepository licenseRepository, UpdatePolicyService policy,
-        CancellationToken ct)
+        SystemStateService state, CancellationToken ct)
     {
         if (request is null) return ApiErrors.BadRequest(context, "INVALID_BODY", "Falta el cuerpo JSON de validación.");
-        if (string.IsNullOrWhiteSpace(request.DeviceId))
+        var deviceId = request.DeviceId ?? request.MachineId;
+        if (string.IsNullOrWhiteSpace(deviceId))
             return ApiErrors.BadRequest(context, "INVALID_DEVICE", "deviceId es obligatorio.");
 
-        var session = await sessions.FindAsync(request.Token, renew: false, ct).ConfigureAwait(false);
+        var stateValue = await state.GetAsync(ct).ConfigureAwait(false);
+        var gate = SystemStateService.Evaluate(stateValue, ClientOperation.Validate);
+        if (!gate.Ok) return gate.ToHttpResult(context);
+
+        var token = request.Token ?? BearerToken(context);
+        var session = string.IsNullOrWhiteSpace(token) ? null : await sessions.FindAsync(token, renew: false, ct).ConfigureAwait(false);
         var user = session is null ? null : await users.GetUserByIdAsync(session.UserId, ct).ConfigureAwait(false);
         var policyState = await policy.LoadPolicyAsync(ct).ConfigureAwait(false);
-        var version = policy.Evaluate(policyState, request.AppVersion);
+        var appVersion = request.AppVersion ?? request.ClientVersion;
+        var version = policy.Evaluate(policyState, appVersion);
 
         if (session is null || user is null)
             return ApiErrors.Unauthorized(context, "SESSION_INVALID", "La sesión no existe, ha caducado o se ha revocado.");
+
+        var notice = version.Notice;
+        var maintenanceNotice = SystemStateService.MaintenanceNotice(stateValue);
+        if (!string.IsNullOrWhiteSpace(maintenanceNotice))
+            notice = string.IsNullOrWhiteSpace(notice) ? maintenanceNotice : notice + " · " + maintenanceNotice;
 
         object versionPayload = new
         {
             minVersion = version.MinVersion,
             blockedVersions = version.BlockedVersions,
             updateRequired = version.UpdateRequired,
-            updatesEnabled = version.UpdatesEnabled,
+            updatesEnabled = version.UpdatesEnabled && stateValue.Modules.UpdatesEnabled,
             mandatory = version.Mandatory,
-            notice = version.Notice,
+            notice,
             currentVersion = version.CurrentVersion,
             severity = version.Severity
         };
@@ -63,9 +75,12 @@ public static class LicenseEndpoints
         if (user.IsBlocked)
             return ApiErrors.Problem(context, StatusCodes.Status403Forbidden, "USER_BLOCKED",
                 "La cuenta está bloqueada por el administrador.", "Cuenta bloqueada");
+        if (user.IsSuspended)
+            return ApiErrors.Problem(context, StatusCodes.Status403Forbidden, "USER_SUSPENDED",
+                "La cuenta está suspendida temporalmente por el administrador.", "Cuenta suspendida");
 
-        var deviceId = request.DeviceId.Trim();
-        if (session.DeviceId != deviceId)
+        var device = deviceId.Trim();
+        if (session.DeviceId != device)
             return ApiErrors.Problem(context, StatusCodes.Status403Forbidden, "DEVICE_MISMATCH",
                 "Este equipo no coincide con el de la sesión.", "Equipo no válido");
 
@@ -77,8 +92,8 @@ public static class LicenseEndpoints
             return ApiErrors.Unauthorized(context, "SESSION_INVALID", "La licencia de la sesión ya no existe.");
 
         var bindings = await licenses.GetActiveBindingsAsync(license.Id, ct).ConfigureAwait(false);
-        var binding = bindings.FirstOrDefault(item => item.UserId == user.Id && item.DeviceId == deviceId);
-        var evaluation = licenses.EvaluateLicense(license, binding, deviceId);
+        var binding = bindings.FirstOrDefault(item => item.UserId == user.Id && item.DeviceId == device);
+        var evaluation = licenses.EvaluateLicense(license, binding, device);
         var view = await licenses.ToViewAsync(license, ct).ConfigureAwait(false);
 
         if (!evaluation.Ok)
@@ -113,8 +128,11 @@ public static class LicenseEndpoints
     /// </summary>
     private static async Task<IResult> HeartbeatAsync(HttpContext context, HeartbeatRequest request, SessionService sessions,
         UserService users, LicenseService licenses, LicenseRepository licenseRepository, UpdatePolicyService policy,
-        DeviceRepository devices, UpdateRepository updates, AuditRepository audit, CancellationToken ct)
+        DeviceRepository devices, UpdateRepository updates, AuditRepository audit, SystemStateService state, CancellationToken ct)
     {
+        var gate = await state.CheckClientAsync(ClientOperation.Validate, ct).ConfigureAwait(false);
+        if (!gate.Ok) return gate.ToHttpResult(context);
+
         // Cuerpo obligatorio: sin él el buscador de cuerpo no puede inyectar nada y la sesión se toma del token.
         var token = BearerToken(context) ?? request.Token;
         var session = await sessions.FindAsync(token, renew: true, ct).ConfigureAwait(false);
@@ -136,6 +154,8 @@ public static class LicenseEndpoints
 
         if (user.IsBlocked)
             return ApiErrors.Forbidden(context, "USER_BLOCKED", "La cuenta está bloqueada por el administrador.");
+        if (user.IsSuspended)
+            return ApiErrors.Forbidden(context, "USER_SUSPENDED", "La cuenta está suspendida temporalmente por el administrador.");
 
         LicenseRecord? license = session.LicenseId is null
             ? null
@@ -173,8 +193,10 @@ public static class LicenseEndpoints
 
     /// <summary>Libera el equipo de la sesión para que el usuario pueda activar la licencia en otro PC.</summary>
     private static async Task<IResult> ReleaseDeviceAsync(HttpContext context, ReleaseDeviceEndpointRequest request,
-        SessionService sessions, UserService users, CancellationToken ct)
+        SessionService sessions, UserService users, SystemStateService state, CancellationToken ct)
     {
+        var gate = await state.CheckClientAsync(ClientOperation.ReleaseDevice, ct).ConfigureAwait(false);
+        if (!gate.Ok) return gate.ToHttpResult(context);
         var token = BearerToken(context) ?? request.Token;
         var session = await sessions.FindAsync(token, renew: false, ct).ConfigureAwait(false);
         var user = session is null ? null : await users.GetUserByIdAsync(session.UserId, ct).ConfigureAwait(false);
@@ -242,8 +264,11 @@ public static class LicenseEndpoints
     /// assets con descarga firmada por el servidor y SHA-256 cuando se puede calcular.
     /// </summary>
     private static async Task<IResult> GatewayAsync(HttpContext context, string? url, string? currentVersion, GitHubService gitHub,
-        UpdatePolicyService policy, DownloadTokenService tokens, CancellationToken ct)
+        UpdatePolicyService policy, DownloadTokenService tokens, SystemStateService state, CancellationToken ct)
     {
+        var gate = await state.CheckClientAsync(ClientOperation.Updates, ct).ConfigureAwait(false);
+        if (!gate.Ok) return gate.ToHttpResult(context);
+
         // Sin `url` se consulta el repositorio oficial; cualquier otro debe estar en la whitelist efectiva
         // (el oficial siempre lo está) o se responde igual que un repositorio inexistente desde el gateway.
         var repository = string.IsNullOrWhiteSpace(url) ? GitHubService.OfficialRepositoryUrl : url.Trim();
@@ -258,8 +283,8 @@ public static class LicenseEndpoints
 
         var repoInfo = await gitHub.GetRepositoryAsync(repository, ct).ConfigureAwait(false);
         var latest = releases.Value.Latest;
-        var state = await policy.LoadPolicyAsync(ct).ConfigureAwait(false);
-        var version = policy.Evaluate(state, currentVersion);
+        var policyState = await policy.LoadPolicyAsync(ct).ConfigureAwait(false);
+        var version = policy.Evaluate(policyState, currentVersion);
 
         var assets = new List<object>();
         string? firstDownloadUrl = null;
@@ -315,8 +340,11 @@ public static class LicenseEndpoints
     /// privado funcione sin exponer el token.
     /// </summary>
     private static async Task<IResult> ReleasesAsync(HttpContext context, string? url, string? currentVersion,
-        GitHubService gitHub, DownloadTokenService tokens, CancellationToken ct)
+        GitHubService gitHub, DownloadTokenService tokens, SystemStateService state, CancellationToken ct)
     {
+        var gate = await state.CheckClientAsync(ClientOperation.Updates, ct).ConfigureAwait(false);
+        if (!gate.Ok) return gate.ToHttpResult(context);
+
         var repository = string.IsNullOrWhiteSpace(url) ? GitHubService.OfficialRepositoryUrl : url.Trim();
         if (!GitHubService.TryNormalize(repository, out var owner, out var repoName, out var urlError))
             return ApiErrors.BadRequest(context, "INVALID_GITHUB_URL", urlError);
@@ -376,8 +404,11 @@ public static class LicenseEndpoints
     /// cliente nunca recibe el token de GitHub ni llama a <c>api.github.com</c>.
     /// </summary>
     private static async Task<IResult> DownloadAsync(HttpContext context, string token, DownloadTokenService tokens,
-        GitHubService gitHub, CancellationToken ct)
+        GitHubService gitHub, SystemStateService state, CancellationToken ct)
     {
+        var gate = await state.CheckClientAsync(ClientOperation.Updates, ct).ConfigureAwait(false);
+        if (!gate.Ok) return gate.ToHttpResult(context);
+
         if (!tokens.TryDecode(token, out var ticket, out var error))
             return ApiErrors.Problem(context, StatusCodes.Status403Forbidden, error,
                 "El enlace de descarga ha caducado o no es válido. Vuelve a consultar la actualización.", "Descarga no permitida");

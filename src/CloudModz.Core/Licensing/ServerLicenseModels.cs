@@ -39,7 +39,36 @@ public sealed record LicenseValidationResult(
     PolicySnapshot? Policy,
     string? Code,
     string? Reason,
-    bool ShouldReRegister);
+    bool ShouldReRegister,
+    IReadOnlyList<ServerNotification>? Notifications = null);
+
+/// <summary>Aviso activo que el servidor entrega junto a la validación de la licencia.</summary>
+public sealed record ServerNotification(
+    string Id,
+    string Title,
+    string Body,
+    string Priority,
+    DateTimeOffset? PublishUtc,
+    DateTimeOffset? ExpiresUtc);
+
+/// <summary>Catálogo de optimizaciones deshabilitadas por el servidor para este cliente.</summary>
+public sealed record ClientOptimizationPolicy(
+    IReadOnlyList<string> DisabledIds,
+    IReadOnlyList<ServerOptimizationInfo> Optimizations,
+    string? ErrorCode)
+{
+    public static readonly ClientOptimizationPolicy Empty = new([], [], null);
+
+    public bool IsDisabled(string id) =>
+        DisabledIds.Any(item => string.Equals(item, id, StringComparison.OrdinalIgnoreCase));
+}
+
+public sealed record ServerOptimizationInfo(
+    string Id,
+    string Name,
+    string Status,
+    string Risk,
+    string Category);
 
 public enum ActivationFailure
 {
@@ -77,6 +106,14 @@ public interface ILicenseApiClient
     Task<LicenseValidationResult> ValidateAsync(string? sessionToken, string machineId, CancellationToken cancellationToken);
 
     Task<AuthResponse> LogoutAsync(string? sessionToken, string machineId, CancellationToken cancellationToken);
+
+    /// <summary>Descarga las optimizaciones deshabilitadas y el catálogo activo del servidor.</summary>
+    Task<ClientOptimizationPolicy> GetOptimizationsAsync(string? sessionToken, CancellationToken cancellationToken) =>
+        Task.FromResult(ClientOptimizationPolicy.Empty);
+
+    /// <summary>Registra el resultado real de aplicar, fallar o revertir una optimización.</summary>
+    Task<bool> ReportOptimizationUsageAsync(string? sessionToken, string id, string outcome, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
 }
 
 public sealed record AuthResponse(bool Success, LicenseSession? Session, string Message, string ErrorCode)
@@ -175,5 +212,25 @@ public static class LicenseDtos
         if (minimum is null && latest is null && required is null && message is null) return null;
 
         return new PolicySnapshot(minimum, latest, required == true, policy?.BetaAllowed == true, message);
+    }
+
+    public static IReadOnlyList<ServerNotification> ToNotifications(LicenseResponseDto dto)
+    {
+        if (dto.Notifications is not { Count: > 0 } items) return [];
+
+        var result = new List<ServerNotification>(Math.Min(items.Count, 50));
+        foreach (var item in items.Take(50))
+        {
+            if (string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Title)) continue;
+            result.Add(new ServerNotification(
+                item.Id.Trim(),
+                item.Title.Trim(),
+                (item.Body ?? string.Empty).Trim(),
+                string.IsNullOrWhiteSpace(item.Priority) ? "normal" : item.Priority.Trim().ToLowerInvariant(),
+                item.PublishUtc,
+                item.ExpiresUtc));
+        }
+
+        return result;
     }
 }

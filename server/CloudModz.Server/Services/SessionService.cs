@@ -14,13 +14,23 @@ public sealed class SessionService
 {
     private readonly DeviceRepository _devices;
     private readonly ServerOptions _options;
+    private readonly SystemStateService _state;
     private readonly TimeProvider _clock;
 
-    public SessionService(DeviceRepository devices, ServerOptions options)
+    public SessionService(DeviceRepository devices, ServerOptions options, SystemStateService state)
     {
         _devices = devices;
         _options = options;
+        _state = state;
         _clock = options.TimeProvider;
+    }
+
+    /// <summary>Duración efectiva de sesión: la política configurada por el owner manda sobre la de arranque.</summary>
+    private async Task<TimeSpan> LifetimeAsync(CancellationToken ct)
+    {
+        var state = await _state.GetAsync(ct).ConfigureAwait(false);
+        var days = state.Security.SessionDays;
+        return days is >= 1 and <= 90 ? TimeSpan.FromDays(days) : _options.SessionLifetime;
     }
 
     public async Task<CreatedSession> CreateAsync(string userId, string? licenseId, string deviceId, CancellationToken ct = default)
@@ -28,7 +38,7 @@ public sealed class SessionService
         var token = SessionTokens.Create();
         var hash = SessionTokens.Hash(token);
         var now = _clock.GetUtcNow();
-        var expires = now + _options.SessionLifetime;
+        var expires = now + await LifetimeAsync(ct).ConfigureAwait(false);
         await _devices.InsertSessionAsync(hash, userId, licenseId, deviceId, expires, ct).ConfigureAwait(false);
         return new CreatedSession(token, new SessionRecord
         {
@@ -52,11 +62,15 @@ public sealed class SessionService
         var now = _clock.GetUtcNow();
         if (record.ExpiresUtc <= now) return null;
 
-        if (renew && record.ExpiresUtc - now < _options.SessionLifetime - _options.SessionSlidingRenewal)
+        if (renew)
         {
-            var expires = now + _options.SessionLifetime;
-            await _devices.RenewSessionAsync(record.TokenHash, expires, ct).ConfigureAwait(false);
-            return record with { ExpiresUtc = expires, LastSeenUtc = now };
+            var lifetime = await LifetimeAsync(ct).ConfigureAwait(false);
+            if (record.ExpiresUtc - now < lifetime - _options.SessionSlidingRenewal)
+            {
+                var expires = now + lifetime;
+                await _devices.RenewSessionAsync(record.TokenHash, expires, ct).ConfigureAwait(false);
+                return record with { ExpiresUtc = expires, LastSeenUtc = now };
+            }
         }
 
         return record;
@@ -65,10 +79,18 @@ public sealed class SessionService
     public Task RevokeAsync(string token, CancellationToken ct = default) =>
         _devices.RevokeSessionAsync(SessionTokens.Hash(token), ct);
 
+    /// <summary>Sesiones del usuario (para la pantalla de cuenta del owner).</summary>
+    public Task<IReadOnlyList<SessionRecord>> ListForUserAsync(string userId, CancellationToken ct = default) =>
+        _devices.ListSessionsForUserAsync(userId, ct);
+
+    /// <summary>Revoca todas las sesiones del usuario salvo la actual (identificada por su hash).</summary>
+    public Task<int> RevokeOtherSessionsAsync(string keepTokenHash, CancellationToken ct = default) =>
+        _devices.RevokeOtherSessionsForUserAsync(keepTokenHash, ct);
+
     public Task RevokeAllForLicenseAsync(string licenseId, CancellationToken ct = default) =>
         _devices.RevokeSessionsForLicenseAsync(licenseId, ct);
 
-    public Task RevokeAllForUserAsync(string userId, CancellationToken ct = default) =>
+    public Task<int> RevokeAllForUserAsync(string userId, CancellationToken ct = default) =>
         _devices.RevokeSessionsForUserAsync(userId, ct);
 }
 
@@ -117,19 +139,28 @@ public sealed class LoginThrottle
 {
     private readonly UserRepository _users;
     private readonly ServerOptions _options;
+    private readonly SystemStateService _state;
     private readonly TimeProvider _clock;
 
-    public LoginThrottle(UserRepository users, ServerOptions options)
+    public LoginThrottle(UserRepository users, ServerOptions options, SystemStateService state)
     {
         _users = users;
         _options = options;
+        _state = state;
         _clock = options.TimeProvider;
     }
 
     public bool IsLocked(UserRecord user, DateTimeOffset now) => user.LockoutUntil is { } until && until > now;
 
-    public Task<int> RegisterFailureAsync(string userId, CancellationToken ct) =>
-        _users.RegisterFailureAsync(userId, _options.MaxFailedAttempts, _options.LockoutDuration, ct);
+    public async Task<int> RegisterFailureAsync(string userId, CancellationToken ct)
+    {
+        var state = await _state.GetAsync(ct).ConfigureAwait(false);
+        var maxAttempts = state.Security.MaxFailedAttempts is >= 3 and <= 10 ? state.Security.MaxFailedAttempts : _options.MaxFailedAttempts;
+        var lockout = state.Security.LockoutMinutes is >= 1 and <= 120
+            ? TimeSpan.FromMinutes(state.Security.LockoutMinutes)
+            : _options.LockoutDuration;
+        return await _users.RegisterFailureAsync(userId, maxAttempts, lockout, ct).ConfigureAwait(false);
+    }
 
     public Task ClearAsync(string userId, CancellationToken ct) => _users.ClearFailuresAsync(userId, ct);
 }
@@ -153,6 +184,14 @@ public sealed class IssuedKeyCache
     {
         Prune();
         return _entries.ToDictionary(entry => entry.Key, entry => entry.Value.Key, StringComparer.Ordinal);
+    }
+
+    /// <summary>Vacía la caché de keys recién emitidas (mantenimiento). Devuelve cuántas había.</summary>
+    public int Clear()
+    {
+        var count = _entries.Count;
+        _entries.Clear();
+        return count;
     }
 
     private void Prune()

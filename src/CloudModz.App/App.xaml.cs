@@ -144,8 +144,10 @@ public partial class App : Application
         var authentication = new AuthenticationService(accountsPath);
         _licensing = CreateLicensing(accountsPath, authentication);
         _gateway = new ServerAwareLicensingGateway(_licensing, authentication);
+        ServerContentState.SetReporter((id, outcome) => _gateway!.ReportOptimizationUsageAsync(id, outcome, CancellationToken.None));
 
-        var login = new LoginWindow(_gateway!);
+        Infrastructure.Persistence.CredentialVault.TryLoad(out var storedCredential);
+        var login = new LoginWindow(_gateway!, initialUserName: storedCredential?.UserName, initialPassword: storedCredential?.Password);
 
         StartupLog.Write("Mostrando pantalla de acceso.");
         var loginResult = login.ShowDialog();
@@ -331,7 +333,8 @@ public partial class App : Application
         services.AddSingleton<IJournal>(_ => new FileJournal());
         services.AddSingleton<IHardwareDetector, HardwareDetector>();
         services.AddSingleton<CompatibilityEvaluator>();
-        services.AddSingleton<ITweakEngine, TweakEngine>();
+        services.AddSingleton<TweakEngine>();
+        services.AddSingleton<ITweakEngine>(sp => new Services.ReportingTweakEngine(sp.GetRequiredService<TweakEngine>()));
         services.AddSingleton<ISystemRestorer, SystemRestorer>();
         services.AddSingleton<RestorePointService>();
         services.AddSingleton(_ => new Infrastructure.Persistence.UserSettingsStore());
@@ -511,10 +514,28 @@ public partial class App : Application
         var policy = UpdatePolicyProviderInstance;
 
         _licenseValidation = new LicenseValidationService(_gateway, policy);
-        _licenseValidation.AccessLapsed += (_, outcome) => UserNotifier.Enqueue(
-            "Acceso no válido",
-            "La validación periódica ha rechazado tu licencia (" + outcome + "). Cierra sesión y renueva tu acceso.",
-            "Danger");
+        _licenseValidation.AccessLapsed += (_, result) =>
+        {
+            var title = result.Outcome switch
+            {
+                ValidationOutcome.EmergencyStop => "Servicio detenido por emergencia",
+                ValidationOutcome.Maintenance => "Servicio en mantenimiento",
+                ValidationOutcome.AccountBlocked => "Acceso bloqueado",
+                _ => "Acceso no válido"
+            };
+            var dispatcher = Current?.Dispatcher;
+            if (dispatcher is null)
+            {
+                UserNotifier.Enqueue(title, result.Message, "Danger");
+                return;
+            }
+
+            dispatcher.InvokeAsync(() =>
+            {
+                UserNotifier.Show(title, result.Message, "Danger");
+                Relaunch();
+            });
+        };
         _licenseValidation.UpdateRequired += (_, policyValue) =>
         {
             var window = Current?.MainWindow;

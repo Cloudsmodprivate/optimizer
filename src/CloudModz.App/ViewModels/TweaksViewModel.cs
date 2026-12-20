@@ -18,6 +18,7 @@ public sealed class TweakRowViewModel : ObservableObject
     private ApplyState _state;
     private bool _isBusy;
     private bool _isSelected;
+    private bool _isDisabledByServer;
     private string _detail = string.Empty;
 
     public TweakRowViewModel(TweakDefinition tweak, TweakStatus status,
@@ -31,7 +32,8 @@ public sealed class TweakRowViewModel : ObservableObject
         IncompatibilityReason = status.BlockReason ?? string.Empty;
         SelectionChanged = selectionChanged;
 
-        ToggleCommand = new AsyncRelayCommand(ToggleAsync, () => !IsBusy && IsCompatible);
+        _isDisabledByServer = ServerContentState.IsDisabled(tweak.Id);
+        ToggleCommand = new AsyncRelayCommand(ToggleAsync, () => !IsBusy && IsCompatible && (!IsDisabledByServer || IsApplied));
     }
 
     public TweakDefinition Tweak { get; }
@@ -49,6 +51,21 @@ public sealed class TweakRowViewModel : ObservableObject
     public bool IsCompatible { get; }
     public string IncompatibilityReason { get; }
     public bool HasIncompatibility => !IsCompatible;
+    public bool IsDisabledByServer
+    {
+        get => _isDisabledByServer;
+        private set
+        {
+            if (!Set(ref _isDisabledByServer, value)) return;
+            OnPropertyChanged(nameof(HasServerDisabled));
+            OnPropertyChanged(nameof(StateLabel));
+            ToggleCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public bool HasServerDisabled => IsDisabledByServer;
+
+    public void RefreshServerDisabled() => IsDisabledByServer = ServerContentState.IsDisabled(Tweak.Id);
 
     public bool IsSelected
     {
@@ -68,18 +85,21 @@ public sealed class TweakRowViewModel : ObservableObject
             if (!Set(ref _state, value)) return;
             OnPropertyChanged(nameof(IsApplied));
             OnPropertyChanged(nameof(StateLabel));
+            ToggleCommand.RaiseCanExecuteChanged();
         }
     }
 
     public bool IsApplied => State == ApplyState.Applied;
 
-    public string StateLabel => State switch
-    {
-        ApplyState.Applied => "Aplicado",
-        ApplyState.Partial => "Parcial",
-        ApplyState.NotApplied => "Sin aplicar",
-        _ => "Desconocido"
-    };
+    public string StateLabel => IsDisabledByServer
+        ? "Desactivada por el servidor"
+        : State switch
+        {
+            ApplyState.Applied => "Aplicado",
+            ApplyState.Partial => "Parcial",
+            ApplyState.NotApplied => "Sin aplicar",
+            _ => "Desconocido"
+        };
 
     public bool IsBusy
     {
@@ -103,6 +123,14 @@ public sealed class TweakRowViewModel : ObservableObject
 
     private async Task ToggleAsync()
     {
+        RefreshServerDisabled();
+        if (!IsApplied && IsDisabledByServer)
+        {
+            Detail = "Esta optimización está desactivada por el servidor.";
+            ToggleCommand.RaiseCanExecuteChanged();
+            return;
+        }
+
         if (!IsApplied && _confirmation.SkipApplyConfirmation && RequiresConfirmation)
         {
             // El riesgo alto se confirma siempre; el servicio ya lo impone.
@@ -384,6 +412,8 @@ public sealed class TweaksViewModel : ObservableObject
                 All.Add(new TweakRowViewModel(status.Definition, status, _engine, _confirmation, OnSelectionChanged));
             }
 
+            foreach (var row in All) row.RefreshServerDisabled();
+
             var previousCategory = SelectedCategory?.Value;
             Categories.Clear();
             Categories.Add(new CategoryOption(null, $"Todas ({All.Count})", All.Count));
@@ -420,7 +450,7 @@ public sealed class TweaksViewModel : ObservableObject
 
     private void SelectAllVisible()
     {
-        foreach (var row in Visible.Where(r => r.IsCompatible)) row.IsSelected = true;
+        foreach (var row in Visible.Where(r => r.IsCompatible && !r.IsDisabledByServer)) row.IsSelected = true;
         Status = $"Seleccionados {SelectedCount} ajustes compatibles de esta vista.";
     }
 
@@ -490,10 +520,11 @@ public sealed class TweaksViewModel : ObservableObject
 
     private async Task ApplySelectedAsync()
     {
-        var targets = All.Where(r => r.IsSelected && r.IsCompatible && !r.IsApplied).ToList();
+        foreach (var row in All) row.RefreshServerDisabled();
+        var targets = All.Where(r => r.IsSelected && r.IsCompatible && !r.IsApplied && !r.IsDisabledByServer).ToList();
         if (targets.Count == 0)
         {
-            Status = "Los ajustes seleccionados ya están aplicados o no son compatibles.";
+            Status = "Los ajustes seleccionados ya están aplicados, no son compatibles o están desactivados por el servidor.";
             return;
         }
 

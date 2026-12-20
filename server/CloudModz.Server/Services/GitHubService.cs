@@ -447,6 +447,107 @@ public sealed class GitHubService
         return null;
     }
 
+    public bool HasToken => !string.IsNullOrWhiteSpace(_options.GitHubToken);
+
+    /// <summary>
+    /// Publica una release real en GitHub (POST /repos/{owner}/{repo}/releases) usando el token del servidor.
+    /// Solo se permite sobre el repositorio oficial o uno presente en la whitelist configurada.
+    /// </summary>
+    public async Task<ServiceResult<object>> CreateReleaseAsync(string? url, string? tag, string? name, string? body,
+        bool prerelease, string actor, string? ip, string? requestId, CancellationToken ct)
+    {
+        var repository = string.IsNullOrWhiteSpace(url) ? OfficialRepositoryUrl : url.Trim();
+        if (!TryNormalize(repository, out var owner, out var repo, out var error))
+            return ServiceResult<object>.BadRequest("INVALID_GITHUB_URL", error);
+        if (!IsConfiguredRepository(owner, repo))
+            return ServiceResult<object>.Fail(StatusCodes.Status403Forbidden, "REPOSITORY_NOT_WHITELISTED",
+                "Solo se puede publicar en el repositorio oficial o en uno de la whitelist configurada.");
+        if (!HasToken)
+            return ServiceResult<object>.Fail(StatusCodes.Status503ServiceUnavailable, "GITHUB_NOT_CONFIGURED",
+                "El servidor no tiene CLOUDMODZ_GITHUB_TOKEN; no se pueden publicar releases desde el panel.");
+
+        var cleanedTag = (tag ?? string.Empty).Trim();
+        if (cleanedTag.Length == 0 || cleanedTag.Length > 60 || !System.Text.RegularExpressions.Regex.IsMatch(cleanedTag,
+                @"^v?\d+\.\d+\.\d+([\-+][0-9A-Za-z.\-]+)?$"))
+            return ServiceResult<object>.BadRequest("INVALID_TAG", "El tag debe ser SemVer, por ejemplo v1.3.0.");
+        if (!cleanedTag.StartsWith('v')) cleanedTag = "v" + cleanedTag;
+        var cleanedName = (name ?? cleanedTag).Trim();
+        if (cleanedName.Length > 150) cleanedName = cleanedName[..150];
+        if (body is { Length: > 12000 })
+            return ServiceResult<object>.BadRequest("BODY_TOO_LONG", "El changelog no puede superar 12000 caracteres.");
+
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            tag_name = cleanedTag,
+            name = cleanedName,
+            body = body ?? string.Empty,
+            draft = false,
+            prerelease
+        });
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                new Uri(new Uri(_options.GitHubApiBaseUrl), $"repos/{owner}/{repo}/releases"));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            request.Headers.TryAddWithoutValidation("User-Agent", "CloudModz-Server/" + ServerOptions.ServerVersion);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.GitHubToken);
+            request.Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+
+            using var response = await _client.SendAsync(request, ct).ConfigureAwait(false);
+            var responseBody = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                var gitHubMessage = ExtractMessage(responseBody);
+                if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
+                    return ServiceResult<object>.Conflict("RELEASE_INVALID",
+                        gitHubMessage ?? "GitHub rechazó la release: el tag ya existe o no es válido.");
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                    return ServiceResult<object>.Fail(StatusCodes.Status502BadGateway, "GITHUB_UNAUTHORIZED",
+                        "GitHub rechazó el token del servidor. Revisa CLOUDMODZ_GITHUB_TOKEN.");
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    return ServiceResult<object>.Fail(StatusCodes.Status403Forbidden, "GITHUB_FORBIDDEN",
+                        gitHubMessage ?? "El token no tiene permisos de escritura sobre Releases.");
+                return ServiceResult<object>.Fail(StatusCodes.Status502BadGateway, "GITHUB_UNAVAILABLE",
+                    $"GitHub respondió con el estado {(int)response.StatusCode}.");
+            }
+
+            using var document = JsonDocument.Parse(responseBody);
+            var root = document.RootElement;
+            var htmlUrl = root.TryGetProperty("html_url", out var h) ? h.GetString() : null;
+            var releaseId = root.TryGetProperty("id", out var i) && i.TryGetInt64(out var idValue) ? idValue : 0;
+            var published = root.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+            await _audit.WriteRichAsync(new AuditWrite("GITHUB_RELEASE_PUBLISHED", actor, $"{owner}/{repo}",
+                $"Release {cleanedTag} publicada en GitHub", ip, Category: AuditCategories.Updates, Role: "owner",
+                NewValue: cleanedTag, RequestId: requestId), ct).ConfigureAwait(false);
+            return ServiceResult<object>.Success(new { ok = true, tag = cleanedTag, name = cleanedName, prerelease, id = releaseId, htmlUrl, publishedUtc = published });
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return ServiceResult<object>.Fail(StatusCodes.Status504GatewayTimeout, "GITHUB_TIMEOUT", "GitHub no respondió a tiempo.");
+        }
+        catch (HttpRequestException)
+        {
+            return ServiceResult<object>.Fail(StatusCodes.Status503ServiceUnavailable, "GITHUB_UNAVAILABLE", "No se pudo conectar con GitHub.");
+        }
+    }
+
+    private static string? ExtractMessage(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String)
+                return message.GetString();
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
+    }
+
     private async Task<(bool Ok, int Status, string Code, string Detail, string Body)> SendAsync(string relativePath, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(_options.GitHubApiBaseUrl), relativePath));

@@ -1,3 +1,5 @@
+using System.IO;
+using System.Net.Http;
 using CloudModz.Infrastructure.Licensing;
 using CloudModz.Update.Policy;
 
@@ -6,7 +8,8 @@ namespace CloudModz.App.Services;
 /// <summary>
 /// Vigila la licencia mientras la aplicación está abierta: una validación al arrancar y otra cada
 /// 15 minutos. Si el servidor indica actualización obligatoria, lo anuncia y la ventana principal
-/// aplica el bloqueo sin opción de "seguir sin actualizar".
+/// aplica el bloqueo sin opción de "seguir sin actualizar". También refresca las notificaciones y
+/// las optimizaciones deshabilitadas por el servidor.
 /// </summary>
 public sealed class LicenseValidationService : IDisposable
 {
@@ -34,8 +37,8 @@ public sealed class LicenseValidationService : IDisposable
 
     public DateTimeOffset? LastRunUtc { get; private set; }
 
-    /// <summary>Se dispara cuando la validación deja de ser válida (revocada, caducada, ventana agotada).</summary>
-    public event EventHandler<ValidationOutcome>? AccessLapsed;
+    /// <summary>Se dispara cuando la validación deja de ser válida (revocada, caducada, bloqueada, mantenimiento).</summary>
+    public event EventHandler<ValidationResult>? AccessLapsed;
 
     /// <summary>Se dispara cuando el servidor exige actualizar antes de seguir.</summary>
     public event EventHandler<UpdatePolicy>? UpdateRequired;
@@ -56,7 +59,7 @@ public sealed class LicenseValidationService : IDisposable
         ValidationResult result;
         try
         {
-            result = await ValidateAsync(cancellationToken).ConfigureAwait(false);
+            result = await _gateway.ValidateDetailedAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -73,9 +76,20 @@ public sealed class LicenseValidationService : IDisposable
         LastMessage = result.Message;
         LastRunUtc = DateTimeOffset.UtcNow;
 
-        if (result.Outcome is ValidationOutcome.Revoked or ValidationOutcome.Expired or ValidationOutcome.Invalid)
+        if (result.Notifications is not null)
         {
-            AccessLapsed?.Invoke(this, result.Outcome);
+            ServerContentState.SetNotifications(result.Notifications);
+        }
+
+        if (result.Outcome == ValidationOutcome.Valid)
+        {
+            await RefreshOptimizationPolicyAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (result.Outcome is ValidationOutcome.Revoked or ValidationOutcome.Expired or ValidationOutcome.Invalid
+            or ValidationOutcome.AccountBlocked or ValidationOutcome.Maintenance or ValidationOutcome.EmergencyStop)
+        {
+            AccessLapsed?.Invoke(this, result);
         }
 
         if (_policy.Current.IsBlocking)
@@ -86,19 +100,20 @@ public sealed class LicenseValidationService : IDisposable
         return result;
     }
 
-    private async Task<ValidationResult> ValidateAsync(CancellationToken cancellationToken)
+    private async Task RefreshOptimizationPolicyAsync(CancellationToken cancellationToken)
     {
-        // La pasarela expone solo el resultado tipado; el mensaje corto se recompone aquí.
-        var outcome = await _gateway.ValidateAsync(cancellationToken).ConfigureAwait(false);
-        var message = outcome switch
+        try
         {
-            ValidationOutcome.Valid => "Licencia validada con el servidor.",
-            ValidationOutcome.Unreachable => "Modo sin conexión: se mantiene la ventana graciosa de las cuentas CMZ1.",
-            ValidationOutcome.NotConfigured => "Sin servidor configurado.",
-            _ => "El servidor ha rechazado la licencia (" + outcome + ")."
-        };
-
-        return new ValidationResult(outcome, message);
+            var policy = await _gateway.GetOptimizationsAsync(cancellationToken).ConfigureAwait(false);
+            if (policy.ErrorCode is null)
+            {
+                ServerContentState.SetDisabledOptimizationIds(policy.DisabledIds);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        {
+            // Sin conexión se conserva la última política conocida en memoria.
+        }
     }
 
     private async Task RunAsync()

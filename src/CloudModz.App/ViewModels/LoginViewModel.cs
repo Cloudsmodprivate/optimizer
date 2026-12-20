@@ -31,12 +31,17 @@ public sealed class LoginViewModel : ObservableObject
     private bool _renewAvailable;
     private bool _migrationOffered;
     private bool _isOffline;
+    private bool _rememberMe = true;
 
-    public LoginViewModel(ILicensingGateway auth, LoginMode? startMode = null, string? initialUserName = null)
+    public LoginViewModel(ILicensingGateway auth, LoginMode? startMode = null, string? initialUserName = null, string? initialPassword = null)
     {
         _auth = auth;
         _mode = startMode ?? LoginMode.Login;
         _userName = initialUserName ?? string.Empty;
+        _password = initialPassword ?? string.Empty;
+        // Si venimos con credenciales guardadas, se ofrecen marcadas para que no se pierdan si el usuario
+        // corrige la contraseña.
+        if (!string.IsNullOrEmpty(initialPassword)) _rememberMe = true;
 
         SubmitCommand = new AsyncRelayCommand(SubmitAsync, () => !IsBusy);
         ShowLoginCommand = new RelayCommand(() => SetMode(LoginMode.Login), () => !IsBusy);
@@ -99,6 +104,13 @@ public sealed class LoginViewModel : ObservableObject
     {
         get => _confirmPassword;
         set => Set(ref _confirmPassword, value);
+    }
+
+    /// <summary>Recordar usuario y contraseña en el equipo (archivo local cifrado con DPAPI).</summary>
+    public bool RememberMe
+    {
+        get => _rememberMe;
+        set => Set(ref _rememberMe, value);
     }
 
     public string Key
@@ -186,6 +198,7 @@ public sealed class LoginViewModel : ObservableObject
     }
 
     public bool ShowRenewAction => IsLoginMode && RenewAvailable;
+    public bool ShowRememberAction => _mode is LoginMode.Login or LoginMode.Register;
 
     public string Title => _mode switch
     {
@@ -268,6 +281,7 @@ public sealed class LoginViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowKeyField));
         OnPropertyChanged(nameof(ShowConfirmField));
         OnPropertyChanged(nameof(ShowRenewAction));
+        OnPropertyChanged(nameof(ShowRememberAction));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(PrimaryLabel));
@@ -310,6 +324,11 @@ public sealed class LoginViewModel : ObservableObject
                 Session = result.Session;
                 Access = result.Access;
                 ApplyOfflineState(result.Access);
+
+                if (RememberMe && !string.IsNullOrWhiteSpace(userName) && !string.IsNullOrEmpty(password))
+                    Infrastructure.Persistence.CredentialVault.TrySave(userName, password);
+                else
+                    Infrastructure.Persistence.CredentialVault.Clear();
 
                 var needsMigration = string.Equals(result.NextAction, "migrate", StringComparison.Ordinal);
                 if (needsMigration && mode != LoginMode.Login && _auth.IsServerConfigured)

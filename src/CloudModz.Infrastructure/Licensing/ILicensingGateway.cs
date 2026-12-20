@@ -29,6 +29,15 @@ public interface ILicensingGateway
 
     Task<ValidationOutcome> ValidateAsync(CancellationToken cancellationToken);
 
+    /// <summary>Validación completa con mensaje del servidor, código y notificaciones activas.</summary>
+    Task<ValidationResult> ValidateDetailedAsync(CancellationToken cancellationToken);
+
+    /// <summary>Optimizaciones deshabilitadas por el servidor y catálogo activo.</summary>
+    Task<ClientOptimizationPolicy> GetOptimizationsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Comunica al servidor el resultado real de aplicar, fallar o revertir una optimización.</summary>
+    Task<bool> ReportOptimizationUsageAsync(string id, string outcome, CancellationToken cancellationToken);
+
     Task<bool> LogoutAsync(CancellationToken cancellationToken);
 }
 
@@ -80,6 +89,15 @@ public sealed class ServerAwareLicensingGateway : ILicensingGateway
 
     public async Task<ValidationOutcome> ValidateAsync(CancellationToken cancellationToken)
         => (await _client.ValidateAsync(cancellationToken).ConfigureAwait(false)).Outcome;
+
+    public Task<ValidationResult> ValidateDetailedAsync(CancellationToken cancellationToken)
+        => _client.ValidateAsync(cancellationToken);
+
+    public Task<ClientOptimizationPolicy> GetOptimizationsAsync(CancellationToken cancellationToken)
+        => _client.GetOptimizationsAsync(cancellationToken);
+
+    public Task<bool> ReportOptimizationUsageAsync(string id, string outcome, CancellationToken cancellationToken)
+        => _client.ReportOptimizationUsageAsync(id, outcome, cancellationToken);
 
     public Task<bool> LogoutAsync(CancellationToken cancellationToken) => _client.LogoutAsync(cancellationToken);
 }

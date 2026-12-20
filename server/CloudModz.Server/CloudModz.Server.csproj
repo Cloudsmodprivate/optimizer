@@ -10,6 +10,9 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Data\optimizations.seed.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="CloudModz.Server.Tests" />
   </ItemGroup>
 </Project>

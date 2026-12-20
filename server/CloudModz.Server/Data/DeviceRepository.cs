@@ -97,11 +97,76 @@ public sealed class DeviceRepository
             await command.RunAsync(token).ConfigureAwait(false);
         }, ct);
 
-    public Task RevokeSessionsForUserAsync(string userId, CancellationToken ct = default) =>
-        _db.ExecuteAsync(async (conn, token) =>
+    public Task<int> RevokeSessionsForUserAsync(string userId, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
         {
-            await using var command = conn.Command("UPDATE sessions SET revoked = 1 WHERE user_id = $user;").Add("$user", userId);
-            await command.RunAsync(token).ConfigureAwait(false);
+            await using var command = conn.Command("UPDATE sessions SET revoked = 1 WHERE user_id = $user AND revoked = 0;").Add("$user", userId);
+            return await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>Revoca todas las sesiones de licencia (clientes) y conserva las del owner del panel.</summary>
+    public Task<int> RevokeLicensingSessionsAsync(CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE sessions SET revoked = 1 WHERE revoked = 0 AND user_id NOT IN (SELECT id FROM users WHERE is_owner = 1);");
+            return await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>Revoca las demás sesiones del mismo usuario (dueño de <paramref name="keepTokenHash"/>).</summary>
+    public Task<int> RevokeOtherSessionsForUserAsync(string keepTokenHash, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE sessions SET revoked = 1 WHERE revoked = 0 AND token_hash <> $keep " +
+                "AND user_id = (SELECT user_id FROM sessions WHERE token_hash = $keep);").Add("$keep", keepTokenHash);
+            return await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>Revoca las sesiones de un dispositivo concreto (todas las licencias).</summary>
+    public Task<int> RevokeSessionsForDeviceAsync(string deviceId, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE sessions SET revoked = 1 WHERE device_id = $device AND revoked = 0;").Add("$device", deviceId);
+            return await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>Revoca todas las sesiones del usuario salvo la sesión actual (cambio de contraseña).</summary>
+    public Task<int> RevokeSessionsForUserExceptAsync(string userId, string keepTokenHash, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE sessions SET revoked = 1 WHERE user_id = $user AND token_hash <> $keep AND revoked = 0;")
+                .Add("$user", userId).Add("$keep", keepTokenHash);
+            return await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>Sesiones de un usuario, de la más reciente a la más antigua (solo para el panel del owner).</summary>
+    public Task<IReadOnlyList<SessionRecord>> ListSessionsForUserAsync(string userId, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            var list = new List<SessionRecord>();
+            await using var command = conn.Command(
+                "SELECT token_hash, user_id, license_id, device_id, issued_utc, expires_utc, last_seen_utc, revoked " +
+                "FROM sessions WHERE user_id = $user ORDER BY issued_utc DESC LIMIT 100;").Add("$user", userId);
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            {
+                list.Add(new SessionRecord
+                {
+                    TokenHash = reader.GetString(0),
+                    UserId = reader.GetString(1),
+                    LicenseId = reader.IsDBNull(2) ? null : reader.GetString(2),
+                    DeviceId = reader.GetString(3),
+                    IssuedUtc = TimeText.Parse(reader.GetString(4)) ?? DateTimeOffset.UnixEpoch,
+                    ExpiresUtc = TimeText.Parse(reader.GetString(5)) ?? DateTimeOffset.UnixEpoch,
+                    LastSeenUtc = reader.IsDBNull(6) ? null : TimeText.Parse(reader.GetString(6)),
+                    Revoked = reader.GetInt64(7) == 1
+                });
+            }
+
+            return (IReadOnlyList<SessionRecord>)list;
         }, ct);
 
     public Task<int> ActiveSessionCountAsync(string licenseId, CancellationToken ct = default) =>
@@ -208,6 +273,168 @@ public sealed class DeviceRepository
             }
 
             return (IReadOnlyList<UserVersionRow>)list;
+        }, ct);
+
+    // --- Gestión administrativa de dispositivos -------------------------------------------------
+
+    public sealed record AdminDeviceRow(
+        string DeviceId,
+        string? UserId,
+        string? UserName,
+        string? AppVersion,
+        string? OsVersion,
+        string? LastIp,
+        string? FirstSeenUtc,
+        string? LastSeenUtc,
+        int ActiveBindings,
+        int BlockedBindings,
+        int ActiveSessions,
+        int TotalBindings);
+
+    public sealed record AdminBindingRow(
+        string Id,
+        string LicenseId,
+        string LicenseKeyMasked,
+        string LicenseStatus,
+        string? LicenseExpiresUtc,
+        string UserId,
+        string? UserName,
+        string DeviceId,
+        string? DeviceLabel,
+        string Status,
+        string BoundUtc,
+        string? LastSeenUtc);
+
+    public Task<IReadOnlyList<AdminDeviceRow>> ListDevicesAsync(string? search, int limit, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            var term = string.IsNullOrWhiteSpace(search) ? null : "%" + search.Trim().Replace("%", "").Replace("_", "") + "%";
+            await using var command = conn.Command("""
+                SELECT d.device_id, d.user_id, u.username, d.app_version, d.os_version, d.last_ip, d.first_seen_utc, d.last_seen_utc,
+                       (SELECT COUNT(*) FROM license_bindings b WHERE b.device_id = d.device_id AND b.status = 'ACTIVE'),
+                       (SELECT COUNT(*) FROM license_bindings b WHERE b.device_id = d.device_id AND b.status = 'BLOCKED'),
+                       (SELECT COUNT(*) FROM sessions s WHERE s.device_id = d.device_id AND s.revoked = 0 AND s.expires_utc > $now),
+                       (SELECT COUNT(*) FROM license_bindings b WHERE b.device_id = d.device_id)
+                FROM devices d
+                LEFT JOIN users u ON u.id = d.user_id
+                WHERE ($search IS NULL OR d.device_id LIKE $search OR u.username LIKE $search OR d.last_ip LIKE $search)
+                ORDER BY d.last_seen_utc DESC
+                LIMIT $limit;
+                """)
+                .Add("$now", ServerClock.Now(_clock)).Add("$search", term).Add("$limit", Math.Clamp(limit, 1, 1000));
+            var list = new List<AdminDeviceRow>();
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            {
+                list.Add(new AdminDeviceRow(
+                    reader.GetString(0),
+                    reader.IsDBNull(1) ? null : reader.GetString(1),
+                    reader.IsDBNull(2) ? null : reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4),
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6),
+                    reader.IsDBNull(7) ? null : reader.GetString(7),
+                    (int)reader.GetInt64(8), (int)reader.GetInt64(9), (int)reader.GetInt64(10), (int)reader.GetInt64(11)));
+            }
+
+            return (IReadOnlyList<AdminDeviceRow>)list;
+        }, ct);
+
+    public Task<IReadOnlyList<AdminBindingRow>> ListBindingsAsync(string? deviceId, int limit, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command("""
+                SELECT b.id, b.license_id, l.key_masked, l.status, l.expires_utc, b.user_id, u.username,
+                       b.device_id, b.device_label, b.status, b.bound_utc, b.last_seen_utc
+                FROM license_bindings b
+                JOIN licenses l ON l.id = b.license_id
+                LEFT JOIN users u ON u.id = b.user_id
+                WHERE ($device IS NULL OR b.device_id = $device)
+                ORDER BY b.bound_utc DESC
+                LIMIT $limit;
+                """)
+                .Add("$device", string.IsNullOrWhiteSpace(deviceId) ? null : deviceId.Trim())
+                .Add("$limit", Math.Clamp(limit, 1, 5000));
+            var list = new List<AdminBindingRow>();
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            {
+                list.Add(new AdminBindingRow(
+                    reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetString(7),
+                    reader.IsDBNull(8) ? null : reader.GetString(8), reader.GetString(9),
+                    reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11)));
+            }
+
+            return (IReadOnlyList<AdminBindingRow>)list;
+        }, ct);
+
+    public Task<AdminDeviceRow?> GetDeviceAsync(string deviceId, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command("""
+                SELECT d.device_id, d.user_id, u.username, d.app_version, d.os_version, d.last_ip, d.first_seen_utc, d.last_seen_utc,
+                       (SELECT COUNT(*) FROM license_bindings b WHERE b.device_id = d.device_id AND b.status = 'ACTIVE'),
+                       (SELECT COUNT(*) FROM license_bindings b WHERE b.device_id = d.device_id AND b.status = 'BLOCKED'),
+                       (SELECT COUNT(*) FROM sessions s WHERE s.device_id = d.device_id AND s.revoked = 0 AND s.expires_utc > $now),
+                       (SELECT COUNT(*) FROM license_bindings b WHERE b.device_id = d.device_id)
+                FROM devices d LEFT JOIN users u ON u.id = d.user_id WHERE d.device_id = $id;
+                """).Add("$now", ServerClock.Now(_clock)).Add("$id", deviceId.Trim());
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            if (!await reader.ReadAsync(token).ConfigureAwait(false)) return null;
+            return new AdminDeviceRow(
+                reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7), (int)reader.GetInt64(8), (int)reader.GetInt64(9),
+                (int)reader.GetInt64(10), (int)reader.GetInt64(11));
+        }, ct);
+
+    /// <summary>
+    /// Bloquea o desbloquea vínculos de un equipo (todos o los de una licencia concreta). Devuelve cuántos
+    /// cambiaron. Un vínculo BLOCKED impide validar esa licencia en ese equipo hasta que se desbloquee.
+    /// </summary>
+    public Task<int> UpdateDeviceBindingsStatusAsync(string deviceId, string? licenseId, string fromStatus, string toStatus,
+        CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command("""
+                UPDATE license_bindings SET status = $to
+                WHERE device_id = $device AND status = $from AND ($license IS NULL OR license_id = $license);
+                """)
+                .Add("$to", toStatus).Add("$from", fromStatus).Add("$device", deviceId.Trim())
+                .Add("$license", string.IsNullOrWhiteSpace(licenseId) ? null : licenseId.Trim());
+            return await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    public sealed record DeviceSessionRow(string TokenHashPrefix, string UserId, string? UserName, string? LicenseId,
+        string IssuedUtc, string ExpiresUtc, string? LastSeenUtc, bool Revoked, bool Active);
+
+    public Task<IReadOnlyList<DeviceSessionRow>> ListSessionsForDeviceAsync(string deviceId, CancellationToken ct = default) =>
+        _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command("""
+                SELECT s.token_hash, s.user_id, u.username, s.license_id, s.issued_utc, s.expires_utc, s.last_seen_utc, s.revoked
+                FROM sessions s LEFT JOIN users u ON u.id = s.user_id
+                WHERE s.device_id = $device ORDER BY s.issued_utc DESC LIMIT 100;
+                """).Add("$device", deviceId.Trim());
+            var now = _clock.GetUtcNow();
+            var list = new List<DeviceSessionRow>();
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            {
+                var expires = TimeText.Parse(reader.GetString(5)) ?? DateTimeOffset.UnixEpoch;
+                var revoked = reader.GetInt64(7) == 1;
+                var issued = reader.GetString(4);
+                list.Add(new DeviceSessionRow(reader.GetString(0)[..Math.Min(12, reader.GetString(0).Length)],
+                    reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3), issued, reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6), revoked, !revoked && expires > now));
+            }
+
+            return (IReadOnlyList<DeviceSessionRow>)list;
         }, ct);
 
     private static HeartbeatRow MapHeartbeat(SqliteDataReader reader) => new(

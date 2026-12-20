@@ -153,6 +153,8 @@ public sealed class UserService
 
         if (user.IsBlocked)
             return new LoginOutcome(false, "USER_BLOCKED", "La cuenta está bloqueada por el administrador.", null, null);
+        if (user.IsSuspended)
+            return new LoginOutcome(false, "USER_SUSPENDED", "La cuenta está suspendida temporalmente por el administrador.", null, null);
 
         await _throttle.ClearAsync(user.Id, ct).ConfigureAwait(false);
         await _users.TouchSeenAsync(user.Id, ct).ConfigureAwait(false);
@@ -189,6 +191,8 @@ public sealed class UserService
             return new LoginOutcome(false, "INVALID_CREDENTIALS", GenericCredentialsError, null, null);
         if (user.IsBlocked)
             return new LoginOutcome(false, "USER_BLOCKED", "La cuenta está bloqueada por el administrador.", null, null);
+        if (user.IsSuspended)
+            return new LoginOutcome(false, "USER_SUSPENDED", "La cuenta está suspendida temporalmente por el administrador.", null, null);
 
         await _users.TouchSeenAsync(user.Id, ct).ConfigureAwait(false);
         return new LoginOutcome(true, string.Empty, string.Empty, user, null);

@@ -163,6 +163,31 @@ public sealed class LicenseResponseDto
     [JsonPropertyName("versionPolicy")]
     public UpdatePolicyDto? VersionPolicy { get; set; }
 
+    [JsonPropertyName("notifications")]
+    public List<ServerNotificationDto>? Notifications { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Notificación activa dirigida al usuario por el panel de administración.</summary>
+public sealed class ServerNotificationDto
+{
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("body")]
+    public string? Body { get; set; }
+
+    [JsonPropertyName("priority")]
+    public string? Priority { get; set; }
+
+    [JsonPropertyName("publishUtc")]
+    public DateTimeOffset? PublishUtc { get; set; }
+
+    [JsonPropertyName("expiresUtc")]
+    public DateTimeOffset? ExpiresUtc { get; set; }
 }

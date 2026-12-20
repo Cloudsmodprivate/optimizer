@@ -10,14 +10,19 @@ public enum ValidationOutcome
     Expired,
     Revoked,
     Unreachable,
-    NotConfigured
+    NotConfigured,
+    AccountBlocked,
+    Maintenance,
+    EmergencyStop
 }
 
 public sealed record ValidationResult(
     ValidationOutcome Outcome,
     string Message,
     PolicySnapshot? Policy = null,
-    AccountRecord? Account = null)
+    AccountRecord? Account = null,
+    string? Code = null,
+    IReadOnlyList<ServerNotification>? Notifications = null)
 {
     public bool Succeeded => Outcome == ValidationOutcome.Valid;
 
@@ -222,13 +227,15 @@ public sealed class LicensingClient
         if (result.Valid)
         {
             var updated = account is null ? null : SaveServerLicense(account, ServerLicensePlan.Unknown, null, null, null);
-            return new ValidationResult(ValidationOutcome.Valid, "Licencia validada con el servidor.", result.Policy, updated);
+            return new ValidationResult(ValidationOutcome.Valid, "Licencia validada con el servidor.", result.Policy, updated,
+                null, result.Notifications);
         }
 
         if (IsUnreachable(result.Code)) return OfflineValidation(account, result.Reason);
 
         var (outcome, message) = MapValidationFailure(result.Code, valid: false);
-        return new ValidationResult(outcome, result.Reason ?? message, result.Policy, account);
+        var effectiveMessage = string.IsNullOrWhiteSpace(result.Reason) ? message : result.Reason!;
+        return new ValidationResult(outcome, effectiveMessage, result.Policy, account, result.Code, result.Notifications);
     }
 
     /// <summary>
@@ -283,6 +290,18 @@ public sealed class LicensingClient
 
         var result = await _api!.LogoutAsync(token, MachineId, cancellationToken).ConfigureAwait(false);
         return result.Success;
+    }
+
+    public async Task<ClientOptimizationPolicy> GetOptimizationsAsync(CancellationToken cancellationToken)
+    {
+        if (!IsServerConfigured || string.IsNullOrWhiteSpace(_tokens.Token)) return ClientOptimizationPolicy.Empty;
+        return await _api!.GetOptimizationsAsync(_tokens.Token, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> ReportOptimizationUsageAsync(string id, string outcome, CancellationToken cancellationToken)
+    {
+        if (!IsServerConfigured || string.IsNullOrWhiteSpace(_tokens.Token)) return false;
+        return await _api!.ReportOptimizationUsageAsync(_tokens.Token, id, outcome, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<AuthResponse> AcquireSessionAsync(string userName, string password, string licenseKey, CancellationToken cancellationToken)
@@ -465,6 +484,10 @@ public sealed class LicensingClient
         {
             "LICENSE_REVOKED" or "KEY_REVOKED" or "REVOKED" => (ValidationOutcome.Revoked, "El servidor ha revocado esta licencia."),
             "LICENSE_EXPIRED" or "KEY_EXPIRED" or "EXPIRED" => (ValidationOutcome.Expired, "La licencia ha caducado. Renueva con una key nueva."),
+            "EMERGENCY_STOP" => (ValidationOutcome.EmergencyStop, "El servicio está detenido por una parada de emergencia del administrador."),
+            "MAINTENANCE" => (ValidationOutcome.Maintenance, "El servicio está en mantenimiento. Inténtalo de nuevo más tarde."),
+            "USER_SUSPENDED" or "USER_BLOCKED" or "ACCOUNT_LOCKED" or "DEVICE_BLOCKED" or "DEVICE_MISMATCH"
+                or "SESSION_INVALID" or "MODULE_DISABLED" => (ValidationOutcome.AccountBlocked, "El servidor ha bloqueado el acceso de esta cuenta o equipo."),
             _ => (ValidationOutcome.Invalid, "El servidor ha rechazado esta licencia (" + effective + ").")
         };
     }

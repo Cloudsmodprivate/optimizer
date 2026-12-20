@@ -9,7 +9,155 @@ namespace CloudModz.Server.Data;
 /// </summary>
 public sealed class LicenseStore
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
+
+    /// <summary>
+    /// Migración 3: Owner Control Center. Añade suspensión de usuarios, auditoría enriquecida, cuentas de
+    /// staff con permisos, sesiones de staff, estado del sistema (kill switch / mantenimiento / módulos),
+    /// notificaciones, registro de optimizaciones, incidentes de seguridad, notas administrativas, backups
+    /// y códigos de recuperación 2FA. Solo añade columnas y tablas: no destruye datos existentes.
+    /// </summary>
+    private const string SchemaV3 = """
+        ALTER TABLE users ADD COLUMN is_suspended INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE users ADD COLUMN totp_secret TEXT NULL;
+        ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;
+
+        ALTER TABLE audit_log ADD COLUMN category TEXT NULL;
+        ALTER TABLE audit_log ADD COLUMN role TEXT NULL;
+        ALTER TABLE audit_log ADD COLUMN old_value TEXT NULL;
+        ALTER TABLE audit_log ADD COLUMN new_value TEXT NULL;
+        ALTER TABLE audit_log ADD COLUMN result TEXT NULL;
+        ALTER TABLE audit_log ADD COLUMN reason TEXT NULL;
+        ALTER TABLE audit_log ADD COLUMN request_id TEXT NULL;
+
+        CREATE TABLE IF NOT EXISTS staff (
+            id              TEXT PRIMARY KEY,
+            username        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            username_norm   TEXT NOT NULL UNIQUE,
+            password_hash   BLOB NOT NULL,
+            password_salt   BLOB NOT NULL,
+            iterations      INTEGER NOT NULL,
+            permissions     TEXT NOT NULL DEFAULT '[]',
+            is_active       INTEGER NOT NULL DEFAULT 1,
+            is_blocked      INTEGER NOT NULL DEFAULT 0,
+            failed_attempts INTEGER NOT NULL DEFAULT 0,
+            lockout_until   TEXT NULL,
+            created_utc     TEXT NOT NULL,
+            created_by      TEXT NULL,
+            updated_at      TEXT NULL,
+            last_seen_utc   TEXT NULL,
+            totp_secret     TEXT NULL,
+            totp_enabled    INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS staff_sessions (
+            token_hash      TEXT PRIMARY KEY,
+            staff_id        TEXT NOT NULL REFERENCES staff(id),
+            issued_utc      TEXT NOT NULL,
+            expires_utc     TEXT NOT NULL,
+            last_seen_utc   TEXT NULL,
+            revoked         INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key             TEXT PRIMARY KEY,
+            value           TEXT NOT NULL,
+            updated_utc     TEXT NOT NULL,
+            updated_by      TEXT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS notifications (
+            id              TEXT PRIMARY KEY,
+            title           TEXT NOT NULL,
+            body            TEXT NOT NULL,
+            priority        TEXT NOT NULL DEFAULT 'info',
+            audience        TEXT NOT NULL DEFAULT 'all',
+            target_user_id  TEXT NULL,
+            status          TEXT NOT NULL DEFAULT 'draft',
+            created_utc     TEXT NOT NULL,
+            created_by      TEXT NULL,
+            updated_at      TEXT NULL,
+            publish_utc     TEXT NULL,
+            expires_utc     TEXT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS optimizations (
+            id              TEXT PRIMARY KEY,
+            name            TEXT NOT NULL,
+            description     TEXT NOT NULL,
+            category        TEXT NOT NULL,
+            compatibility   TEXT NOT NULL DEFAULT '',
+            risk            TEXT NOT NULL DEFAULT 'Bajo',
+            status          TEXT NOT NULL DEFAULT 'active',
+            version         TEXT NOT NULL DEFAULT '1.0',
+            requirements    TEXT NULL,
+            apply_method    TEXT NULL,
+            restore_method  TEXT NULL,
+            created_utc     TEXT NOT NULL,
+            updated_utc     TEXT NULL,
+            updated_by      TEXT NULL,
+            usage_count     INTEGER NOT NULL DEFAULT 0,
+            success_count   INTEGER NOT NULL DEFAULT 0,
+            rollback_count  INTEGER NOT NULL DEFAULT 0,
+            error_count     INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS security_incidents (
+            id              TEXT PRIMARY KEY,
+            kind            TEXT NOT NULL,
+            severity        TEXT NOT NULL DEFAULT 'low',
+            source          TEXT NULL,
+            user_id         TEXT NULL,
+            username        TEXT NULL,
+            device_id       TEXT NULL,
+            ip              TEXT NULL,
+            detail          TEXT NOT NULL,
+            status          TEXT NOT NULL DEFAULT 'open',
+            notes           TEXT NULL,
+            created_utc     TEXT NOT NULL,
+            updated_utc     TEXT NULL,
+            reviewed_by     TEXT NULL,
+            reviewed_utc    TEXT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS admin_notes (
+            id              TEXT PRIMARY KEY,
+            target_type     TEXT NOT NULL,
+            target_id       TEXT NOT NULL,
+            note            TEXT NOT NULL,
+            created_by      TEXT NULL,
+            created_utc     TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS backups (
+            id              TEXT PRIMARY KEY,
+            filename        TEXT NOT NULL,
+            size_bytes      INTEGER NOT NULL,
+            sha256          TEXT NOT NULL,
+            encrypted       INTEGER NOT NULL DEFAULT 1,
+            kind            TEXT NOT NULL DEFAULT 'manual',
+            created_utc     TEXT NOT NULL,
+            created_by      TEXT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS totp_recovery_codes (
+            id              TEXT PRIMARY KEY,
+            subject_type    TEXT NOT NULL,
+            subject_id      TEXT NOT NULL,
+            code_hash       TEXT NOT NULL,
+            used_utc        TEXT NULL,
+            created_utc     TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_staff_sessions_staff ON staff_sessions(staff_id);
+        CREATE INDEX IF NOT EXISTS ix_notifications_status ON notifications(status, publish_utc, expires_utc);
+        CREATE INDEX IF NOT EXISTS ix_optimizations_status ON optimizations(status);
+        CREATE INDEX IF NOT EXISTS ix_incidents_status ON security_incidents(status, created_utc);
+        CREATE INDEX IF NOT EXISTS ix_incidents_user ON security_incidents(user_id);
+        CREATE INDEX IF NOT EXISTS ix_notes_target ON admin_notes(target_type, target_id);
+        CREATE INDEX IF NOT EXISTS ix_recovery_subject ON totp_recovery_codes(subject_type, subject_id);
+        CREATE INDEX IF NOT EXISTS ix_users_suspended ON users(is_suspended);
+        """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
     private readonly TimeProvider _clock;
@@ -202,7 +350,7 @@ public sealed class LicenseStore
         """;
 
     /// <summary>Migraciones indexadas por versión; la posición 0 no se usa.</summary>
-    private static readonly string[] Migrations = [string.Empty, SchemaV1, SchemaV2];
+    private static readonly string[] Migrations = [string.Empty, SchemaV1, SchemaV2, SchemaV3];
 
     /// <summary>Crea la carpeta, el archivo y aplica las migraciones pendientes. Idempotente.</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)

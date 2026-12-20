@@ -20,7 +20,7 @@ public sealed record ServerOptions
     public const string DevelopmentChecksumSecret = "cloudmodz-desarrollo-checksum-no-usar-en-produccion";
 
     public const string OfficialRepository = "Cloudsmodprivate/optimizer";
-    public const string ServerVersion = "1.0.0";
+    public const string ServerVersion = "1.3.0";
 
     public string EnvironmentName { get; init; } = "Production";
     public bool IsDevelopment { get; init; }

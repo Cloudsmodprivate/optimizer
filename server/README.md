@@ -20,25 +20,29 @@ server/
 - `Endpoints/ClientEndpoints.cs`: `/api/v1/auth/*` (registro, acceso, activación, validación, liberación).
 - `Endpoints/LicenseEndpoints.cs`: contrato del cliente (`/license/validate`, `/license/heartbeat`,
   `/license/release-device`, `/version-policy`, `/gateway/github`, `/downloads/{token}`).
-- `Endpoints/OwnerEndpoints.cs`: API del panel del owner (keys, licencias, usuarios, auditoría, política de versiones).
-- `wwwroot/admin/`: panel del owner (HTML/CSS/JS sin dependencias externas). Se sirve en `/admin/`.
-- `Services/`: reglas de negocio (licencias, sesiones, owner, GitHub, política de actualizaciones).
-- `Data/`: repositorios SQLite y migraciones idempotentes (`LicenseStore`, versión 2).
+- `Endpoints/OwnerEndpoints.cs`: login owner/staff, auditoría enriquecida, búsqueda global, aplicaciones y heartbeats.
+- `Endpoints/OwnerResourceEndpoints.cs`: licencias (incluye extensión, notas, operaciones masivas, exportación e importación CMZ1), usuarios, dispositivos, actualizaciones y GitHub.
+- `Endpoints/OwnerSystemEndpoints.cs`: sistema, kill switch, mantenimiento, módulos, políticas, backups, staff, cuenta/2FA.
+- `Endpoints/ControlCenterEndpoints.cs`: analíticas CSV/PDF, notificaciones, registro de optimizaciones, seguridad/incidentes y endpoints de cliente `/client/optimizations` y `/client/optimizations/usage`.
+- `wwwroot/admin/`: panel del owner (HTML/CSS/JS sin dependencias externas, CSP con nonce). Se sirve en `/admin/`.
+- `Services/`: reglas de negocio (licencias, sesiones, RBAC, TOTP, backups, estado del sistema, analíticas, GitHub, política de actualizaciones).
+- `Data/`: repositorios SQLite y migraciones idempotentes (`LicenseStore`, versión 3); catálogo real embebido en `optimizations.seed.json` (422 ajustes).
 
-## Panel del owner
+## Panel del owner (Owner Control Center)
 
-Abre `http://localhost:5080/admin/` (o la URL pública del servidor) y entra con el usuario y la contraseña
-de owner. El panel cubre:
+Abre `http://localhost:5080/admin/` (o `https://cloudmodz-server.onrender.com/admin/`) y entra con el
+usuario y la contraseña de owner. Cuenta bootstrap inicial: `FuckFivem` / `Kata_0815` (cámbiala y
+activa 2FA en Ajustes). También pueden entrar administradores secundarios creados por el owner con
+permisos granulares (RBAC de 16 permisos comprobado en el backend).
 
-- **Licencias**: generar lotes de 1 a 100 con plan, duración, fecha límite y límite de equipos; copiar
-  una o todas; descargar TXT; buscar por key o usuario; suspender, reactivar, revocar, vincular,
-  desvincular y consultar el historial.
-- **Usuarios**: versión instalada, SO, equipos, licencia, último heartbeat y bloqueo/desbloqueo.
-- **Actualizaciones**: versión mínima, versiones bloqueadas, aviso, modo obligatorio e historial.
-- **GitHub**: verificación del repositorio, whitelist y última release con changelog.
-- **Auditoría**: cada acción administrativa con actor, objetivo, fecha e IP enmascarada.
-
+Secciones: Dashboard, Usuarios, KEY Manager, Dispositivos, Staff, Seguridad, Actualizaciones,
+Optimizaciones, Analíticas, Notificaciones, Sistema, Logs y Auditoría, Backup & Restore y Ajustes.
+Incluye búsqueda global, kill switch de emergencia persistido, modo mantenimiento, 2FA TOTP,
+backups cifrados AES-256-GCM con restauración verificada, analíticas CSV/PDF, notificaciones al
+cliente, registro de optimizaciones con el catálogo real y auditoría enriquecida con exportación.
 El token de sesión se guarda solo en `sessionStorage`; el token de GitHub nunca llega al navegador.
+
+Detalle completo de permisos, controles y endpoints en [`docs/CENTRO_CONTROL.md`](../docs/CENTRO_CONTROL.md).
 
 ## Puesta en marcha
 
@@ -60,8 +64,8 @@ La publicación deja `artifacts/server/CloudModz.Server.exe`. Ejecútalo con la 
 
 ### Entorno de desarrollo
 
-- Sin `CLOUDMODZ_OWNER_PASSWORD` se crea el usuario owner `owner` con la contraseña de ejemplo
-  `OwnerPruebas2026!`; cámbiala antes de exponer el servicio.
+- La cuenta bootstrap del owner es `FuckFivem` / `Kata_0815` (cámbiala antes de exponer el servicio).
+- Sin `CLOUDMODZ_OWNER_PASSWORD` los tests usan el owner de entorno `owner` / `OwnerPruebas2026!`.
 - `ASPNETCORE_ENVIRONMENT=Development` habilita la prueba de acceso del owner
   (`CLOUDMODZ_OWNER_LOGIN_PROOF`) para las pruebas de integración. En producción la prueba se ignora.
 - `CLOUDMODZ_CHECKSUM_SECRET` es obligatorio fuera de Development: firma el dígito de control de las keys y
@@ -176,13 +180,15 @@ Todas las rutas requieren `Authorization: Bearer <token>` de owner.
 ## Pruebas
 
 ```powershell
-dotnet test server/CloudModz.Server.Tests/CloudModz.Server.Tests.csproj
+dotnet test server/CloudModz.Server.Tests/CloudModz.Server.Tests.csproj -c Release --nologo
 ```
 
-110 pruebas: formato de key, opciones y entorno, limitador de intentos, sesiones y bloqueos, ciclo de vida
-de licencias, endpoints del cliente, proxy de GitHub y descargas firmadas. Las pruebas corren en serie porque
-comparten el gancho de configuración `ServerOptions.Configure`; cada fábrica usa una carpeta de datos temporal
-propia.
+**130 pruebas**: formato de key, opciones y entorno, limitador de intentos, sesiones y bloqueos, ciclo
+de vida de licencias, endpoints del cliente, proxy de GitHub, descargas firmadas y 20 escenarios de
+integración del Owner Control Center (`ControlCenterTests.cs`: RBAC, 2FA, kill switch, mantenimiento,
+módulos, backups, analíticas, notificaciones, optimizaciones, auditoría, seguridad y panel).
+Las pruebas corren en serie porque comparten el gancho de configuración `ServerOptions.Configure`; cada
+fábrica usa una carpeta de datos temporal propia.
 
 ## Formato de key
 
@@ -199,8 +205,33 @@ aplica las migraciones pendientes dentro de una transacción por versión:
 
 1. Esquema inicial (usuarios, licencias, vínculos, sesiones, dispositivos, versiones, auditoría, heartbeats).
 2. Elimina `UNIQUE (license_id, user_id)` de `license_bindings` para permitir licencias multiequipo.
+3. Owner Control Center: staff y sesiones de staff, `system_settings` (`system.state.v1`), notificaciones,
+   optimizaciones, incidentes de seguridad, backups, notas de usuario/dispositivo, historial de
+   dispositivos y columnas enriquecidas de auditoría.
 
 Ejecutarlo dos veces no cambia nada (idempotente).
+
+## Endpoints del Owner Control Center
+
+Todas las rutas cuelgan de `/api/v1` y requieren Bearer de owner o staff con el permiso indicado en
+[`docs/CENTRO_CONTROL.md`](../docs/CENTRO_CONTROL.md). Grupos principales:
+
+- `/licenses/*` (incluye `/export`, `/bulk`, `/{id}/extend|note`, `/import-legacy`).
+- `/users/*`, `/devices/*`.
+- `/updates/*`, `/github/*`.
+- `/analytics/overview`, `/analytics/export` (CSV/PDF).
+- `/notifications`, `/notifications/{id}`.
+- `/optimizations`, `/optimizations/{id}`, `/optimizations/{id}/status`.
+- `/security/overview`, `/security/incidents`, `/security/scan`, `/security/export`.
+- `/system`, `/system/state`, `/system/maintenance`, `/system/modules`, `/system/policies`.
+- `/emergency/activate`, `/emergency/deactivate`, `/maintenance/run`.
+- `/backups`, `/backups/{id}/download`, `/backups/verify`, `/backups/restore`.
+- `/staff/*`, `/account/sessions`, `/account/password`, `/account/2fa/*`, `/account/sessions/revoke-others`.
+- `/audit`, `/audit/export`, `/search`, `/applications`, `/heartbeats`.
+- Cliente: `GET /client/optimizations` y `POST /client/optimizations/usage`.
+
+Las operaciones exclusivas del owner (staff, sistema, emergencia, backups, cuenta/2FA) responden 403
+al staff. El detalle de códigos y cuerpos está en `docs/CENTRO_CONTROL.md` y `docs/TECNICA.md`.
 
 ## Seguridad
 

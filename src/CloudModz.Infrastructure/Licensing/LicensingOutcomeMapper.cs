@@ -20,6 +20,8 @@ public static class LicensingOutcomeMapper
             "KEY_EXPIRED" or "LICENSE_EXPIRED" or "EXPIRED" => AuthOutcome.Expired,
             "KEY_BOUND_TO_USER" or "LICENSE_BOUND_TO_ANOTHER_USER" or "BOUND_TO_OTHER_USER" or "OTHER_USER" => AuthOutcome.KeyBoundToAnotherUser,
             "KEY_NOT_FOUND" or "LICENSE_NOT_FOUND" or "UNKNOWN_KEY" => AuthOutcome.KeyNotFound,
+            "EMERGENCY_STOP" or "MAINTENANCE" or "MODULE_DISABLED" or "USER_SUSPENDED" or "USER_BLOCKED"
+                or "ACCOUNT_LOCKED" or "DEVICE_BLOCKED" or "DEVICE_MISMATCH" or "SESSION_INVALID" => AuthOutcome.ServerRejected,
             "USER_EXISTS" or "USERNAME_TAKEN" or "DUPLICATE_USER" or "USER_ALREADY_EXISTS" or "INVALID_INPUT" => AuthOutcome.InvalidInput,
             // Esta respuesta no nace de un intento con contraseña (alta o activación): no se informa de credenciales.
             "INVALID_CREDENTIALS" or "INVALID_PASSWORD" or "WRONG_PASSWORD" or "UNAUTHORIZED" => credentials

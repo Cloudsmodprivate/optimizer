@@ -1,5 +1,7 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using CloudModz.App.Diagnostics;
+using CloudModz.App.Services;
 using CloudModz.Core.Abstractions;
 using CloudModz.Core.Models;
 using CloudModz.Hardware;
@@ -10,6 +12,31 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace CloudModz.App.ViewModels;
+
+/// <summary>Notificación activa enviada por el servidor para mostrarla en la campana.</summary>
+public sealed class ServerNotificationItem
+{
+    public ServerNotificationItem(string title, string body, string priority, DateTimeOffset? publishUtc)
+    {
+        Title = title;
+        Body = body;
+        PriorityLabel = priority switch
+        {
+            "critical" => "Crítica",
+            "high" => "Alta",
+            "low" => "Baja",
+            _ => "Normal"
+        };
+        TimeLabel = publishUtc is { } published
+            ? published.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+            : string.Empty;
+    }
+
+    public string Title { get; }
+    public string Body { get; }
+    public string PriorityLabel { get; }
+    public string TimeLabel { get; }
+}
 
 public sealed class MainViewModel : ObservableObject
 {
@@ -43,12 +70,37 @@ public sealed class MainViewModel : ObservableObject
         ToggleElevationCommand = new AsyncRelayCommand(RestartElevatedAsync);
         OpenSettingsCommand = new RelayCommand(() => SelectedIndex = 16);
         OpenDiagnosticsCommand = new RelayCommand(() => SelectedIndex = 11);
+
+        ServerContentState.Changed += OnServerContentChanged;
+        SyncServerNotifications();
     }
 
     public RelayCommand OpenLogsCommand { get; }
     public AsyncRelayCommand ToggleElevationCommand { get; }
     public RelayCommand OpenSettingsCommand { get; }
     public RelayCommand OpenDiagnosticsCommand { get; }
+
+    public ObservableCollection<ServerNotificationItem> ServerNotifications { get; } = [];
+    public bool HasServerNotifications => ServerNotifications.Count > 0;
+
+    private void OnServerContentChanged()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+        if (dispatcher.CheckAccess()) SyncServerNotifications();
+        else dispatcher.InvokeAsync(SyncServerNotifications);
+    }
+
+    private void SyncServerNotifications()
+    {
+        ServerNotifications.Clear();
+        foreach (var item in ServerContentState.Notifications)
+        {
+            ServerNotifications.Add(new ServerNotificationItem(item.Title, item.Body, item.Priority, item.PublishUtc));
+        }
+
+        OnPropertyChanged(nameof(HasServerNotifications));
+    }
 
     public bool IsElevated => Elevation.IsElevated;
     public string ElevationLabel => IsElevated ? "Administrador" : "Modo limitado";
@@ -61,7 +113,7 @@ public sealed class MainViewModel : ObservableObject
     public string ElevationHint => IsElevated
         ? "Todos los ajustes están disponibles."
         : "Pulsa aquí para reiniciar con permisos de administrador.";
-    public string Version => "v1.1.0 · Win10 22H2 / Win11";
+    public string Version => "v1.3.0 · Win10 22H2 / Win11";
 
     public HardwareSnapshot? Hardware
     {

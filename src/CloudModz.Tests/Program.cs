@@ -215,6 +215,37 @@ Sync("preferencias: un archivo corrupto no rompe el arranque", () =>
         "Se usan los valores por defecto: " + settings.UpdateRepositoryUrl);
 });
 
+// ---------- Credenciales recordadas ----------
+
+Sync("credenciales: se guardan cifradas y se recuperan", () =>
+{
+    var file = Path.Combine(TempDir(), "credentials.dat");
+    Check.True(CredentialVault.TrySave("JugadorUno", "Clave_Secreta_123!", file), "Se guarda la credencial");
+    var raw = File.ReadAllText(file);
+    Check.True(!raw.Contains("Clave_Secreta_123!", StringComparison.Ordinal), "La contraseña no queda en claro");
+    Check.True(!raw.Contains("JugadorUno", StringComparison.Ordinal), "El usuario no queda en claro");
+    Check.True(CredentialVault.TryLoad(out var loaded, file), "Se puede leer la credencial");
+    Check.Equal("JugadorUno", loaded!.UserName, "Usuario recuperado");
+    Check.Equal("Clave_Secreta_123!", loaded.Password, "Contraseña recuperada");
+});
+
+Sync("credenciales: un archivo dañado no rompe el acceso", () =>
+{
+    var file = Path.Combine(TempDir(), "credentials.dat");
+    File.WriteAllText(file, "{ basura");
+    Check.True(!CredentialVault.TryLoad(out var loaded, file), "No se carga una credencial dañada");
+    Check.True(loaded is null, "No devuelve datos");
+});
+
+Sync("credenciales: borrar elimina el archivo y no deja rastro", () =>
+{
+    var file = Path.Combine(TempDir(), "credentials.dat");
+    CredentialVault.TrySave("JugadorUno", "Clave_Secreta_123!", file);
+    CredentialVault.Clear(file);
+    Check.True(!File.Exists(file), "El archivo se elimina");
+    Check.True(!CredentialVault.TryLoad(out _, file), "Ya no se recupera");
+});
+
 // ---------- Diario ----------
 
 Test("diario: registra, marca reversión y filtra pendientes", async () =>
@@ -466,6 +497,116 @@ Test("licencias: una cuenta CMZ1 antigua migra sin perder el archivo original", 
     Check.Equal(AccountSource.Server, legacy.Store.Load().Single().Source, "La cuenta pasa a servidor");
     Check.True(File.Exists(path), "accounts.json sigue en su sitio tras migrar.");
     Check.True(api.Calls.Any(c => c.StartsWith("activate:", StringComparison.Ordinal)), "Se activó la key nueva");
+});
+
+Test("licencias: la parada de emergencia y el mantenimiento se distinguen del rechazo genérico", async () =>
+{
+    var (_, _, client, api, _) = Dual();
+    await client.RegisterAsync("Dani", "clave-segura-123", "clave-segura-123", CkuKey.Generate(), CancellationToken.None);
+
+    api.AllowValidation = false;
+    api.ValidationCode = "EMERGENCY_STOP";
+    await Task.Delay(50);
+    var emergency = await client.ValidateAsync(CancellationToken.None);
+    Check.Equal(ValidationOutcome.EmergencyStop, emergency.Outcome, "Parada de emergencia");
+    Check.Equal("EMERGENCY_STOP", emergency.Code, "Código conservado");
+
+    api.ValidationCode = "MAINTENANCE";
+    var maintenance = await client.ValidateAsync(CancellationToken.None);
+    Check.Equal(ValidationOutcome.Maintenance, maintenance.Outcome, "Mantenimiento");
+
+    Check.Equal(AuthOutcome.ServerRejected, LicensingOutcomeMapper.ResolveOutcome("MAINTENANCE", true, false), "Login en mantenimiento");
+    Check.Equal(AuthOutcome.ServerRejected, LicensingOutcomeMapper.ResolveOutcome("EMERGENCY_STOP", false, false), "Registro detenido");
+    await Task.CompletedTask;
+});
+
+Test("licencias HTTP: notificaciones activas y códigos de bloqueo del servidor", async () =>
+{
+    var options = new LicenseServerOptions("https://cloudmodz.test", TimeSpan.FromHours(72), TimeSpan.FromSeconds(5));
+    var handler = new StubHttpHandler
+    {
+        Responder = request =>
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path.EndsWith("/api/v1/auth/validate", StringComparison.Ordinal))
+            {
+                return StubHttpHandler.Json("""
+                {
+                  "ok": true, "valid": true,
+                  "notifications": [
+                    { "id": "n1", "title": "Aviso de mantenimiento", "body": "El sábado habrá parada.", "priority": "high", "publishUtc": "2026-01-15T10:00:00Z" },
+                    { "id": "", "title": "Ignorada" }
+                  ]
+                }
+                """);
+            }
+
+            if (path.EndsWith("/api/v1/auth/login", StringComparison.Ordinal))
+            {
+                return StubHttpHandler.Json("""{ "type": "about:blank", "title": "Servicio no disponible", "status": 503, "code": "MAINTENANCE", "detail": "Mantenimiento programado." }""",
+                    System.Net.HttpStatusCode.ServiceUnavailable);
+            }
+
+            return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+        }
+    };
+
+    using var http = new HttpClient(handler);
+    using var api = new HttpLicenseApiClient(options, http, "1.3.0");
+    var validation = await api.ValidateAsync("token-de-sesion", "maquina", CancellationToken.None);
+    Check.True(validation.Valid, "Validación correcta");
+    Check.Equal(1, validation.Notifications?.Count ?? 0, "Notificación válida");
+    Check.Equal("Aviso de mantenimiento", validation.Notifications![0].Title, "Título");
+    Check.Equal("high", validation.Notifications[0].Priority, "Prioridad");
+
+    var login = await api.LoginAsync("Dani", "clave-segura-123", "maquina", CancellationToken.None);
+    Check.False(login.Success, "Login bloqueado");
+    Check.Equal("MAINTENANCE", login.ErrorCode, "Código de mantenimiento");
+    Check.Equal("Mantenimiento programado.", login.Message, "Mensaje del servidor");
+});
+
+Test("licencias HTTP: política de optimizaciones y reporte de uso con Bearer", async () =>
+{
+    var options = new LicenseServerOptions("https://cloudmodz.test", TimeSpan.FromHours(72), TimeSpan.FromSeconds(5));
+    var handler = new StubHttpHandler
+    {
+        Responder = request =>
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (request.Method == HttpMethod.Get && path.EndsWith("/api/v1/client/optimizations", StringComparison.Ordinal))
+            {
+                return StubHttpHandler.Json("""
+                {
+                  "ok": true,
+                  "disabledIds": ["gpu.hags", "ext.telemetry.disabled"],
+                  "optimizations": [
+                    { "id": "cpu.timer-distribution", "name": "Timer", "status": "active", "risk": "low", "category": "CPU" }
+                  ]
+                }
+                """);
+            }
+
+            if (request.Method == HttpMethod.Post && path.EndsWith("/api/v1/client/optimizations/usage", StringComparison.Ordinal))
+            {
+                return StubHttpHandler.Json("""{ "ok": true }""");
+            }
+
+            return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+        }
+    };
+
+    using var http = new HttpClient(handler);
+    using var api = new HttpLicenseApiClient(options, http, "1.3.0");
+    var policy = await api.GetOptimizationsAsync("token-secreto", CancellationToken.None);
+    Check.Equal(2, policy.DisabledIds.Count, "Deshabilitadas");
+    Check.True(policy.IsDisabled("GPU.HAGS"), "Coincidencia sin distinguir mayúsculas");
+    Check.Equal(1, policy.Optimizations.Count, "Catálogo activo");
+
+    var reported = await api.ReportOptimizationUsageAsync("token-secreto", "gpu.hags", "success", CancellationToken.None);
+    Check.True(reported, "Uso aceptado");
+    var usageRequest = handler.Requests.Last(r => r.RequestUri!.AbsolutePath.EndsWith("/usage", StringComparison.Ordinal));
+    Check.Equal("Bearer", usageRequest.Headers.Authorization?.Scheme, "Esquema Bearer");
+    Check.Equal("token-secreto", usageRequest.Headers.Authorization?.Parameter, "Token enviado");
 });
 
 // ---------- Direcciones de GitHub ----------

@@ -1,4 +1,20 @@
-﻿# Registro de pruebas
+# Registro de pruebas
+
+## Actualización 1.3.0 (Owner Control Center)
+
+- Compilación Release: **0 errores, 0 avisos**.
+- Pruebas del cliente: **65/65** correctas.
+- Pruebas del servidor: **130/130** correctas (110 previas + 20 escenarios del Owner Control Center).
+- Panel admin: HTML/JS servidos con CSP por nonce; `node --check app.js` correcto; smoke test local
+  contra servidor real con owner bootstrap `FuckFivem`, 16 permisos y catálogo de 422 optimizaciones.
+- Nuevas pruebas de cliente: notificaciones del servidor, códigos `EMERGENCY_STOP`/`MAINTENANCE`,
+  política de optimizaciones y reporte de uso con Bearer, bóveda DPAPI cifrando usuario y contraseña.
+- Los 20 escenarios obligatorios y sus resultados están en
+  [`PRUEBAS_CENTRO_CONTROL.md`](PRUEBAS_CENTRO_CONTROL.md).
+
+El resto de este documento conserva el registro histórico de la versión 1.2.0.
+
+## Registro histórico 1.2.0
 
 Equipo de pruebas: **Windows 11 build 26200 (25H2), x64, sesiÃ³n de administrador**.
 AMD Ryzen 5 5500 (6 nÃºcleos / 12 hilos) Â· NVIDIA GeForce RTX 3050 4 GB, driver 32.0.16.2147 Â·

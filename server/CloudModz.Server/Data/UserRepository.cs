@@ -16,9 +16,12 @@ public sealed class UserRecord
     public DateTimeOffset? LastSeenUtc { get; init; }
     public bool IsOwner { get; init; }
     public bool IsBlocked { get; init; }
+    public bool IsSuspended { get; init; }
     public string? LegacyAccount { get; init; }
     public int FailedAttempts { get; init; }
     public DateTimeOffset? LockoutUntil { get; init; }
+    public string? TotpSecret { get; init; }
+    public bool TotpEnabled { get; init; }
 }
 
 public sealed record UserSummary(
@@ -26,6 +29,7 @@ public sealed record UserSummary(
     string UserName,
     bool IsOwner,
     bool IsBlocked,
+    bool IsSuspended,
     string? CreatedUtc,
     string? LastSeenUtc,
     int FailedAttempts,
@@ -61,7 +65,7 @@ public sealed class UserRepository
 
     private const string Columns =
         "id, username, username_norm, password_hash, password_salt, iterations, created_utc, last_seen_utc, " +
-        "is_owner, is_blocked, legacy_account, failed_attempts, lockout_until";
+        "is_owner, is_blocked, legacy_account, failed_attempts, lockout_until, is_suspended, totp_secret, totp_enabled";
 
     public Task<UserRecord?> GetByIdAsync(string id, CancellationToken ct = default, SqliteConnection? connection = null, SqliteTransaction? transaction = null) =>
         RunAsync(connection, ct, async (conn, token) =>
@@ -171,6 +175,33 @@ public sealed class UserRepository
             await command.RunAsync(token).ConfigureAwait(false);
         }, ct);
 
+    public Task SetOwnerAsync(string userId, bool isOwner, CancellationToken ct = default) =>
+        _db.ExecuteAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE users SET is_owner = $owner, updated_at = $now WHERE id = $id;")
+                .Add("$owner", isOwner ? 1 : 0).Add("$now", Now()).Add("$id", userId);
+            await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    public Task UpdateTotpAsync(string userId, string? secret, bool enabled, CancellationToken ct = default) =>
+        _db.ExecuteAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE users SET totp_secret = $secret, totp_enabled = $enabled, updated_at = $now WHERE id = $id;")
+                .Add("$secret", secret).Add("$enabled", enabled ? 1 : 0).Add("$now", Now()).Add("$id", userId);
+            await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
+    public Task SetSuspendedAsync(string userId, bool suspended, CancellationToken ct = default) =>
+        _db.ExecuteAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "UPDATE users SET is_suspended = $suspended, updated_at = $now WHERE id = $id;")
+                .Add("$suspended", suspended ? 1 : 0).Add("$now", Now()).Add("$id", userId);
+            await command.RunAsync(token).ConfigureAwait(false);
+        }, ct);
+
     public Task SetBlockedAsync(string userId, bool blocked, CancellationToken ct = default) =>
         _db.ExecuteAsync(async (conn, token) =>
         {
@@ -190,7 +221,8 @@ public sealed class UserRepository
                        l.id AS license_id, l.key_masked, l.status AS license_status, l.expires_utc,
                        (SELECT COUNT(*) FROM license_bindings b WHERE b.user_id = u.id AND b.status = 'ACTIVE') AS devices,
                        COALESCE(l.max_devices, 0) AS max_devices,
-                       h.app_version, h.os_version, h.created_utc AS heartbeat_utc, h.device_id AS heartbeat_device
+                       h.app_version, h.os_version, h.created_utc AS heartbeat_utc, h.device_id AS heartbeat_device,
+                       u.is_suspended
                 FROM users u
                 LEFT JOIN license_bindings b ON b.user_id = u.id AND b.status = 'ACTIVE'
                 LEFT JOIN licenses l ON l.id = b.license_id
@@ -204,7 +236,7 @@ public sealed class UserRepository
             await using var command = conn.Command(sql).Add("$search", search?.Trim() ?? string.Empty);
             var list = new List<(string Id, string Name, bool Owner, bool Blocked, string Created, string? Seen, int Failed, string? Lockout,
                 string? LicenseId, string? Masked, string? Status, string? Expires, int Devices, int MaxDevices,
-                string? App, string? Os, string? Heartbeat, string? DeviceId)>();
+                string? App, string? Os, string? Heartbeat, string? DeviceId, bool Suspended)>();
             await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
             while (await reader.ReadAsync(token).ConfigureAwait(false))
             {
@@ -216,7 +248,8 @@ public sealed class UserRepository
                     reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11),
                     (int)reader.GetInt64(12), (int)reader.GetInt64(13),
                     reader.IsDBNull(14) ? null : reader.GetString(14), reader.IsDBNull(15) ? null : reader.GetString(15),
-                    reader.IsDBNull(16) ? null : reader.GetString(16), reader.IsDBNull(17) ? null : reader.GetString(17)));
+                    reader.IsDBNull(16) ? null : reader.GetString(16), reader.IsDBNull(17) ? null : reader.GetString(17),
+                    reader.GetInt64(18) == 1));
             }
 
             return list;
@@ -251,7 +284,7 @@ public sealed class UserRepository
                 SemVer.TryParse(row.App, out var actual) && SemVer.TryParse(minimumVersion, out var minimum) &&
                 actual.CompareTo(minimum) >= 0;
             return new UserSummary(
-                row.Id, row.Name, row.Owner, row.Blocked, row.Created, row.Seen, row.Failed, row.Lockout,
+                row.Id, row.Name, row.Owner, row.Blocked, row.Suspended, row.Created, row.Seen, row.Failed, row.Lockout,
                 row.LicenseId, row.Masked, row.Status, row.Expires, row.Devices, row.MaxDevices,
                 bindings.TryGetValue(row.Id, out var devices) ? devices : [],
                 row.App, row.Os, row.Heartbeat, row.DeviceId, upToDate);
@@ -281,6 +314,9 @@ public sealed class UserRepository
         IsBlocked = reader.GetInt64(9) == 1,
         LegacyAccount = reader.IsDBNull(10) ? null : reader.GetString(10),
         FailedAttempts = (int)reader.GetInt64(11),
-        LockoutUntil = reader.IsDBNull(12) ? null : TimeText.Parse(reader.GetString(12))
+        LockoutUntil = reader.IsDBNull(12) ? null : TimeText.Parse(reader.GetString(12)),
+        IsSuspended = reader.GetInt64(13) == 1,
+        TotpSecret = reader.IsDBNull(14) ? null : reader.GetString(14),
+        TotpEnabled = reader.GetInt64(15) == 1
     };
 }
