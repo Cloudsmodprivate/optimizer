@@ -1,4 +1,4 @@
-# Documentación técnica — Cloud Modz Optimizer 1.3.0
+# Documentación técnica — Cloud Modz Optimizer 1.3.1
 
 ## 1. Arquitectura general
 
@@ -58,7 +58,7 @@ Las respuestas de activación incluyen contrato plano y envelope `session` para 
 `DEVICE_BLOCKED`, `USER_SUSPENDED`, `EMERGENCY_STOP`, `MAINTENANCE`, etc.). El cliente conserva en
 `ValidationResult` el código, el mensaje real del servidor y las notificaciones.
 
-### Cliente WPF: integración 1.3.0
+### Cliente WPF: integración 1.3.1
 
 - `LicenseValidationService` valida al arrancar y cada 15 minutos; usa `ValidateDetailedAsync` para
   obtener código/mensaje/notificaciones y refresca `ClientOptimizationPolicy`.
@@ -161,7 +161,7 @@ módulo. El resultado se traduce a ProblemDetails 423 (`EMERGENCY_STOP`) o 503 (
   caducidad de 10 minutos.
 - Cuerpo de release requerido:
   ```
-  Version: 1.3.0
+  Version: 1.3.1
   SHA256: <hash de CloudModzOptimizer.exe>
   UpdaterSHA256: <hash de CloudModzUpdater.exe>
   ```
@@ -194,7 +194,7 @@ dotnet build CloudModzOptimizer.slnx -c Release -v q --nologo -nodeReuse:false
 dotnet run --project src\CloudModz.Tests\CloudModz.Tests.csproj -c Release --no-build
 dotnet test server\CloudModz.Server.Tests\CloudModz.Server.Tests.csproj -c Release --nologo
 .\scripts\publicar.ps1
-.\scripts\crear-release.ps1 -Version 1.3.0 -Notes docs\novedades-1.3.0.md
+.\scripts\crear-release.ps1 -Version 1.3.1 -Notes docs\novedades-1.3.1.md
 ```
 
 `scripts/publicar.ps1` publica `dist/CloudModzOptimizer.exe` y

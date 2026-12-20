@@ -183,7 +183,7 @@ Todas las rutas requieren `Authorization: Bearer <token>` de owner.
 dotnet test server/CloudModz.Server.Tests/CloudModz.Server.Tests.csproj -c Release --nologo
 ```
 
-**130 pruebas**: formato de key, opciones y entorno, limitador de intentos, sesiones y bloqueos, ciclo
+**131 pruebas**: formato de key, opciones y entorno, limitador de intentos, sesiones y bloqueos, ciclo
 de vida de licencias, endpoints del cliente, proxy de GitHub, descargas firmadas y 20 escenarios de
 integración del Owner Control Center (`ControlCenterTests.cs`: RBAC, 2FA, kill switch, mantenimiento,
 módulos, backups, analíticas, notificaciones, optimizaciones, auditoría, seguridad y panel).

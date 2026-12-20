@@ -181,6 +181,18 @@ public sealed class UserService
     public Task<UserRecord?> GetUserByIdAsync(string userId, CancellationToken ct) => _users.GetByIdAsync(userId, ct: ct);
 
     /// <summary>
+    /// En el alta con un usuario que ya existe: solo devuelve la cuenta si es el owner activo y la
+    /// contraseña coincide. Permite reclamar una key desde la pantalla de registro sin crear duplicados.
+    /// </summary>
+    public async Task<UserRecord?> VerifyOwnerForRegistrationAsync(string? userName, string? password, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password)) return null;
+        var user = await _users.GetByNormalizedNameAsync(TextRules.NormalizeUserName(userName), ct).ConfigureAwait(false);
+        if (user is null || !user.IsOwner || user.IsBlocked || user.IsSuspended) return null;
+        return _hasher.Verify(password, user.PasswordHash, user.PasswordSalt, user.Iterations) ? user : null;
+    }
+
+    /// <summary>
     /// Acceso de prueba para los tests de integración: comprueba que la cuenta es el owner activo sin
     /// consumir intentos. El endpoint solo lo usa en Development y con la prueba configurada.
     /// </summary>

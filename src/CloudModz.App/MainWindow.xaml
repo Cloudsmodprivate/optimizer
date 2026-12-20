@@ -59,7 +59,7 @@
                                RenderOptions.BitmapScalingMode="HighQuality" />
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="CLOUD MODZ" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
-                            <TextBlock Text="OPTIMIZER  ·  v1.3.0" FontSize="8.5" Foreground="{StaticResource AccentBright}"
+                            <TextBlock Text="OPTIMIZER  ·  v1.3.1" FontSize="8.5" Foreground="{StaticResource AccentBright}"
                                        FontWeight="SemiBold" Margin="0,1,0,0" />
                         </StackPanel>
                     </StackPanel>
@@ -285,7 +285,7 @@
                                         HorizontalAlignment="Left" FontSize="9.5" Margin="0,5,0,0" Padding="0" />
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="v1.3.0 · Win10 / Win11" Style="{StaticResource Caption}" Margin="4,6,0,0" FontSize="8.5" />
+                        <TextBlock Text="v1.3.1 · Win10 / Win11" Style="{StaticResource Caption}" Margin="4,6,0,0" FontSize="8.5" />
                     </StackPanel>
                 </Grid>
             </Border>

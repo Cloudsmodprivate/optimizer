@@ -65,6 +65,57 @@ public sealed class ControlCenterTests
         return await response.Content.ReadAsByteArrayAsync();
     }
 
+    // 0. Key del owner: el owner reclama su licencia desde el cliente (login y registro).
+    [Fact]
+    public async Task OwnerKeyClaimsManualBindingAndRegistrationForBootstrapOwner()
+    {
+        await using var factory = new ServerFactory();
+        var (ownerToken, login) = await BootstrapLoginAsync(factory);
+        var ownerId = login["user"]!["id"]!.GetValue<string>();
+        var keys = await factory.CreateKeysAsync(ownerToken, 1, 1, null, "LIFETIME", null, "Key del owner");
+        var key = keys[0]!["key"]!.GetValue<string>();
+        var licenseId = keys[0]!["license"]!["id"]!.GetValue<string>();
+
+        var bind = await factory.PostAsync($"/api/v1/licenses/{licenseId}/bind", new { userId = ownerId }, ownerToken);
+        ServerFactory.Require(bind, 200, "vincular key al owner");
+
+        var device = TestData.NewDevice();
+        var clientLogin = await factory.PostAsync("/api/v1/auth/login", new
+        {
+            userName = BootstrapUser, password = BootstrapPassword, machineId = device, deviceLabel = "Equipo owner"
+        });
+        ServerFactory.Require(clientLogin, 200, "login owner en cliente");
+        Assert.True(clientLogin["user"]!["isOwner"]!.GetValue<bool>());
+        Assert.Equal(device, clientLogin["license"]!["deviceId"]!.GetValue<string>());
+        var token = clientLogin["token"]!.GetValue<string>();
+
+        var validate = await factory.PostAsync("/api/v1/auth/validate", new { machineId = device, clientVersion = "1.3.0" }, token);
+        ServerFactory.Require(validate, 200, "validar sesión owner");
+        Assert.True(validate["ok"]!.GetValue<bool>());
+        Assert.True(validate["user"]!["isOwner"]!.GetValue<bool>());
+
+        // Registro con el usuario owner existente y una key libre: no duplica la cuenta y queda como owner.
+        var second = await factory.CreateKeysAsync(ownerToken, 1, 1, null, "LIFETIME", null, "Segunda key owner");
+        var secondKey = second[0]!["key"]!.GetValue<string>();
+        var secondDevice = TestData.NewDevice();
+        var register = await factory.PostAsync("/api/v1/auth/register", new
+        {
+            userName = BootstrapUser, password = BootstrapPassword, licenseKey = secondKey, machineId = secondDevice
+        });
+        ServerFactory.Require(register, 201, "registro owner con key");
+        Assert.True(register["user"]!["isOwner"]!.GetValue<bool>());
+        Assert.Equal(secondDevice, register["license"]!["deviceId"]!.GetValue<string>());
+
+        // Otra cuenta no puede reclamar una key ya vinculada ni registrarse como owner.
+        var other = await factory.RegisterAsync(TestData.UniqueUser("other"), await factory.CreateUsableKeyAsync(ownerToken));
+        ServerFactory.Require(other, 201, "otro usuario");
+        var otherLogin = await factory.PostAsync("/api/v1/auth/login", new
+        {
+            userName = BootstrapUser, password = "Password2026!", machineId = TestData.NewDevice()
+        });
+        Assert.Equal(401, ServerFactory.Status(otherLogin));
+    }
+
     // 1. Bootstrap owner + cambio de contraseña persistente
     [Fact]
     public async Task Scenario01_BootstrapOwnerExistsAndPasswordChangePersists()

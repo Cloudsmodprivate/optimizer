@@ -131,7 +131,7 @@ public static class ClientEndpoints
     }
 
     private static async Task<IResult> RegisterAsync(HttpContext context, RegisterRequest? request, ClientApi api, UserService users,
-        KeyFormatService keys, AuditRepository audit, SystemStateService state, CancellationToken ct)
+        LicenseService licenses, KeyFormatService keys, AuditRepository audit, SystemStateService state, CancellationToken ct)
     {
         if (request is null) return ApiErrors.BadRequest(context, "INVALID_BODY", "Falta el cuerpo JSON del registro.");
         var gate = await state.CheckClientAsync(ClientOperation.Register, ct).ConfigureAwait(false);
@@ -147,6 +147,23 @@ public static class ClientEndpoints
         var ip = TextRules.ClientIp(context);
         var result = await users.RegisterAsync(request.UserName, request.Password, keyResult.Value!, deviceId,
             request.DeviceLabel, ip, ct).ConfigureAwait(false);
+
+        // El owner de arranque ya existe: en la pantalla de registro puede reclamar su key con su contraseña.
+        if (!result.Ok && result.Status == StatusCodes.Status409Conflict && result.Code == "USERNAME_TAKEN")
+        {
+            var owner = await users.VerifyOwnerForRegistrationAsync(request.UserName, request.Password, ct).ConfigureAwait(false);
+            if (owner is not null)
+            {
+                var claim = await licenses.ClaimOwnerBindingAsync(owner, keyResult.Value!, deviceId, request.DeviceLabel, ip, ct).ConfigureAwait(false);
+                if (!claim.Ok) return ApiErrors.Problem(context, claim.Status, claim.Code, claim.Detail, "Licencia no válida");
+
+                var (ownerLicense, _) = claim.Value;
+                await api.TouchClientAsync(owner, deviceId, version, request.OsVersion, ip, ct).ConfigureAwait(false);
+                var ownerEnvelope = await api.StartSessionAsync(owner, ownerLicense, deviceId.Trim(), ct).ConfigureAwait(false);
+                return Results.Json(ownerEnvelope, statusCode: StatusCodes.Status201Created);
+            }
+        }
+
         if (!result.Ok) return result.ToHttpResult(context);
 
         var (user, license, _) = result.Value;
@@ -169,6 +186,14 @@ public static class ClientEndpoints
         var ip = TextRules.ClientIp(context);
         var outcome = await users.LoginAsync(request.UserName, request.Password, ip, deviceId, version, ct).ConfigureAwait(false);
         if (!outcome.Ok) return ClientStatus.SessionError(context, outcome);
+
+        // El owner puede reclamar su key (o el vínculo manual creado desde el panel) en el primer equipo real.
+        if (outcome.User!.IsOwner && !string.IsNullOrWhiteSpace(deviceId))
+        {
+            var claim = await licenses.ClaimOwnerBindingAsync(outcome.User, null, deviceId, null, ip, ct).ConfigureAwait(false);
+            if (!claim.Ok)
+                return ApiErrors.Problem(context, ClientStatus.ForLicenseCode(claim.Code), claim.Code, claim.Detail, "Licencia no válida");
+        }
 
         var pair = await licenses.FindUserLicenseAsync(outcome.User!.Id, ct, deviceId?.Trim()).ConfigureAwait(false);
         if (pair is null)

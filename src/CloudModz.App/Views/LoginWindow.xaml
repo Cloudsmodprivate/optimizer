@@ -200,7 +200,7 @@
                         </StackPanel>
 
                         <Grid Grid.Row="2">
-                            <TextBlock Text="v1.3.0  ·  Windows 10 / 11" FontSize="9.5"
+                            <TextBlock Text="v1.3.1  ·  Windows 10 / 11" FontSize="9.5"
                                        Foreground="{StaticResource TextMuted}" VerticalAlignment="Bottom" />
                             <TextBlock Text="ACCESO" FontSize="9" FontWeight="SemiBold"
                                        Foreground="{StaticResource AccentBright}" HorizontalAlignment="Right"
@@ -299,8 +299,9 @@
                                       IsChecked="{Binding RememberMe, Mode=TwoWay}"
                                       Visibility="{Binding ShowRememberAction, Converter={StaticResource BoolToVisibility}}"
                                       IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
-                                      FontSize="11.5"
-                                      Content="Recordar usuario y contraseña en este equipo" />
+                                      FontSize="11.5" FontWeight="SemiBold" Foreground="#FFFFFF"
+                                      ToolTip="Guardar usuario y contraseña cifrados en este equipo"
+                                      Content="Recordarme!" />
 
                             <Border Visibility="{Binding HasOfflineNotice, Converter={StaticResource BoolToVisibility}}"
                                     Background="#1A1406" BorderBrush="#3A2E12" BorderThickness="1"

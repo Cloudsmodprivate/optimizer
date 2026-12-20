@@ -4,7 +4,8 @@
 
 - Compilación Release: **0 errores, 0 avisos**.
 - Pruebas del cliente: **65/65** correctas.
-- Pruebas del servidor: **130/130** correctas (110 previas + 20 escenarios del Owner Control Center).
+- Pruebas del servidor: **131/131** correctas (110 previas + 20 escenarios del Owner Control Center
+  + prueba de reclamación de key del owner en el cliente).
 - Panel admin: HTML/JS servidos con CSP por nonce; `node --check app.js` correcto; smoke test local
   contra servidor real con owner bootstrap `FuckFivem`, 16 permisos y catálogo de 422 optimizaciones.
 - Nuevas pruebas de cliente: notificaciones del servidor, códigos `EMERGENCY_STOP`/`MAINTENANCE`,

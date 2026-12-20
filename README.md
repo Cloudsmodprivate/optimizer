@@ -1,4 +1,4 @@
-# Cloud Modz Optimizer 1.3.0
+# Cloud Modz Optimizer 1.3.1
 
 Aplicación de escritorio para Windows que reúne optimización del sistema, perfiles de rendimiento,
 monitorización, recuperación y actualizaciones verificadas en una sola interfaz. El repositorio incluye
@@ -26,6 +26,15 @@ Servidor público: `https://cloudmodz-server.onrender.com`
 13. [Limitaciones conocidas](#limitaciones-conocidas)
 
 ---
+
+## Novedades 1.3.1
+
+- **“Recordarme!”** visible en **letras blancas** en la pantalla de acceso (se corrigió la plantilla
+  de casillas para mostrar el texto).
+- **Key del owner**: el usuario `FuckFivem` puede usar `CKU-UDYR9-A8KDH-VYEYH-YQQHF` como licencia
+  de owner en el cliente, iniciando sesión o desde el registro; el backend reclama el vínculo en el
+  primer equipo real manteniendo `isOwner`.
+- Pruebas del servidor: **131/131**.
 
 ## Novedades 1.3.0
 
@@ -208,7 +217,7 @@ dotnet test server\CloudModz.Server.Tests\CloudModz.Server.Tests.csproj -c Relea
 ```
 
 Estado verificado en esta versión: **0 errores, 0 avisos**, **65/65** pruebas de cliente y
-**130/130** del servidor. Resultados y los 20 escenarios obligatorios documentados en
+**131/131** del servidor. Resultados y los 20 escenarios obligatorios documentados en
 [`docs/PRUEBAS_CENTRO_CONTROL.md`](docs/PRUEBAS_CENTRO_CONTROL.md) y [`docs/PRUEBAS.md`](docs/PRUEBAS.md).
 
 Publicación completa:
@@ -227,13 +236,13 @@ Publicación completa:
 3. Crea la release en GitHub:
 
 ```powershell
-.\scripts\crear-release.ps1 -Version 1.3.0 -Notes docs\novedades-1.3.0.md
+.\scripts\crear-release.ps1 -Version 1.3.1 -Notes docs\novedades-1.3.1.md
 ```
 
 El script sube `CloudModzOptimizer.exe`, `CloudModzUpdater.exe` y `SHA256SUMS.txt`, con el cuerpo:
 
 ```
-Version: 1.3.0
+Version: 1.3.1
 SHA256: <hash del ejecutable>
 UpdaterSHA256: <hash del actualizador>
 ```

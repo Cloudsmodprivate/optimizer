@@ -9,8 +9,8 @@ Comando:
 dotnet test server\CloudModz.Server.Tests\CloudModz.Server.Tests.csproj -c Release --nologo
 ```
 
-Resultado de la última ejecución: **130/130 pruebas correctas** (110 previas + 20 escenarios del
-Owner Control Center), 0 errores, 0 avisos. Cada escenario se ejecuta contra el backend real con
+Resultado de la última ejecución: **131/131 pruebas correctas** (110 previas + 20 escenarios del
+Owner Control Center + `OwnerKeyClaimsManualBindingAndRegistrationForBootstrapOwner`), 0 errores, 0 avisos. Cada escenario se ejecuta contra el backend real con
 `ServerFactory` y comprueba respuestas HTTP, códigos, persistencia y efectos secundarios.
 
 | # | Escenario | Qué verifica | Resultado |
@@ -40,7 +40,7 @@ Owner Control Center), 0 errores, 0 avisos. Cada escenario se ejecuta contra el 
 
 Se arrancó el servidor en `Development` con un directorio de datos temporal y se comprobó:
 
-- `GET /api/v1/health` → 200, versión `1.3.0`, entorno `Development`.
+- `GET /api/v1/health` → 200, versión `1.3.1`, entorno `Development`.
 - `GET /admin/` → 200, HTML con CSP `default-src 'none'; script-src 'nonce-…'; style-src 'nonce-…'; ...`.
 - `GET /admin/app.js` → 200.
 - `POST /api/v1/auth/owner-login` con `FuckFivem` / `Kata_0815` → 200, `owner: true`, 16 permisos.

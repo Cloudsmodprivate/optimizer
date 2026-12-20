@@ -798,6 +798,105 @@ public sealed class LicenseService
     }
 
     /// <summary>Vincula una licencia existente a un usuario desde el panel (sin auto-registro).</summary>
+    /// <summary>
+    /// Reclama para el owner una key (o su licencia vinculada) en el equipo real del cliente. Si el panel
+    /// creó un vínculo manual <c>owner:…</c>, se reasigna a ese equipo; si la key está libre, se vincula.
+    /// Solo el owner puede usar esta vía y nunca pisa vínculos activos de otra cuenta.
+    /// </summary>
+    public async Task<ServiceResult<(LicenseRecord License, BindingRecord Binding)>> ClaimOwnerBindingAsync(
+        UserRecord owner, string? canonicalKey, string deviceId, string? deviceLabel, string? ip, CancellationToken ct)
+    {
+        if (!owner.IsOwner)
+            return ServiceResult<(LicenseRecord, BindingRecord)>.Forbidden("OWNER_ONLY", "Solo el owner puede reclamar esta key.");
+        if (owner.IsBlocked)
+            return ServiceResult<(LicenseRecord, BindingRecord)>.Forbidden("USER_BLOCKED", "La cuenta está bloqueada.");
+        if (owner.IsSuspended)
+            return ServiceResult<(LicenseRecord, BindingRecord)>.Forbidden("USER_SUSPENDED", "La cuenta está suspendida.");
+        if (string.IsNullOrWhiteSpace(deviceId))
+            return ServiceResult<(LicenseRecord, BindingRecord)>.BadRequest("INVALID_DEVICE", "Falta el identificador del equipo.");
+        var device = deviceId.Trim();
+
+        LicenseRecord? license;
+        if (!string.IsNullOrWhiteSpace(canonicalKey))
+        {
+            license = await _licenses.GetByKeyHashAsync(_keys.Hash(canonicalKey), ct: ct).ConfigureAwait(false);
+            if (license is null)
+                return ServiceResult<(LicenseRecord, BindingRecord)>.NotFound("KEY_NOT_FOUND", "La key no existe.");
+        }
+        else
+        {
+            var pair = await FindUserLicenseAsync(owner.Id, ct).ConfigureAwait(false);
+            if (pair is null)
+                return ServiceResult<(LicenseRecord, BindingRecord)>.NotFound("LICENSE_NOT_FOUND", "La cuenta no tiene ninguna licencia vinculada.");
+            license = pair.Value.License;
+        }
+
+        if (license.Status == LicenseStatus.Revoked)
+            return ServiceResult<(LicenseRecord, BindingRecord)>.Conflict("LICENSE_REVOKED", "La licencia ha sido revocada.");
+        if (license.Status == LicenseStatus.Suspended)
+            return ServiceResult<(LicenseRecord, BindingRecord)>.Conflict("LICENSE_SUSPENDED", "La licencia está suspendida temporalmente.");
+        if (license.ExpiresUtc is { } expires && expires <= _clock.GetUtcNow())
+            return ServiceResult<(LicenseRecord, BindingRecord)>.Conflict("LICENSE_EXPIRED", "La licencia ha caducado.");
+
+        try
+        {
+            return await _db.InTransactionAsync(async (conn, transaction, token) =>
+            {
+                var active = await _licenses.GetBindingsAsync(license.Id, onlyActive: true, conn, transaction, token).ConfigureAwait(false);
+                if (active.Any(item => item.UserId != owner.Id))
+                    return ServiceResult<(LicenseRecord, BindingRecord)>.Conflict("KEY_IN_USE",
+                        "La key ya está vinculada a otra cuenta.");
+
+                var same = active.FirstOrDefault(item => item.UserId == owner.Id && item.DeviceId == device);
+                if (same is not null)
+                    return ServiceResult<(LicenseRecord, BindingRecord)>.Success((license, same));
+
+                var placeholder = active.FirstOrDefault(item => item.UserId == owner.Id
+                    && item.DeviceId.StartsWith("owner:", StringComparison.Ordinal));
+                if (placeholder is not null)
+                {
+                    await _licenses.ChangeBindingDeviceAsync(conn, transaction, placeholder, device, deviceLabel ?? "Equipo del owner", token).ConfigureAwait(false);
+                    await _audit.WriteAsync(conn, transaction, AuditActions.LicenseBound, owner.UserName, license.Id,
+                        $"Key del owner reclamada en el equipo {device}", ip, token).ConfigureAwait(false);
+                    var updated = placeholder with
+                    {
+                        DeviceId = device,
+                        DeviceLabel = deviceLabel ?? placeholder.DeviceLabel,
+                        Status = BindingStatus.Active,
+                        LastSeenUtc = _clock.GetUtcNow()
+                    };
+                    return ServiceResult<(LicenseRecord, BindingRecord)>.Success((license, updated));
+                }
+
+                if (active.Count >= license.MaxDevices)
+                    return ServiceResult<(LicenseRecord, BindingRecord)>.Conflict("KEY_IN_USE",
+                        "La licencia ya está en uso en el número máximo de dispositivos.");
+
+                var now = _clock.GetUtcNow();
+                var binding = new BindingRecord
+                {
+                    Id = Guid.NewGuid().ToString("D"),
+                    LicenseId = license.Id,
+                    UserId = owner.Id,
+                    DeviceId = device,
+                    DeviceLabel = (deviceLabel ?? "Equipo del owner").Truncate(80),
+                    Status = BindingStatus.Active,
+                    BoundUtc = now,
+                    LastSeenUtc = now
+                };
+                await _licenses.InsertBindingAsync(conn, transaction, binding, token).ConfigureAwait(false);
+                await _audit.WriteAsync(conn, transaction, AuditActions.LicenseBound, owner.UserName, license.Id,
+                    $"Key del owner vinculada al equipo {device}", ip, token).ConfigureAwait(false);
+                return ServiceResult<(LicenseRecord, BindingRecord)>.Success((license, binding));
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex.IsUniqueViolation())
+        {
+            return ServiceResult<(LicenseRecord, BindingRecord)>.Conflict("BINDING_CONFLICT",
+                "El equipo ya está vinculado a otra licencia de esta cuenta.");
+        }
+    }
+
     public async Task<ServiceResult<LicenseView>> BindToUserAsync(string licenseId, string userId, string? deviceId, string actor, string? ip, CancellationToken ct)
     {
         var license = await _licenses.GetByIdAsync(licenseId, ct: ct).ConfigureAwait(false);

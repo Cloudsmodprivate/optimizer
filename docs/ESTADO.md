@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## Actualización 1.3.1
+
+- Pantalla de acceso: “Recordarme!” en letras blancas y texto visible (plantilla de casilla corregida).
+- Key del owner `CKU-UDYR9-A8KDH-VYEYH-YQQHF` reclamable por `FuckFivem` en el cliente con acceso owner.
+- Pruebas: 65/65 cliente y 131/131 servidor.
+
 ## Actualización 1.3.0 — Owner Control Center
 
 - **Servidor**: panel admin con 14 secciones, RBAC de 16 permisos, 2FA TOTP, kill switch y

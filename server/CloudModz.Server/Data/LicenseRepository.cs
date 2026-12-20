@@ -421,6 +421,19 @@ public sealed class LicenseRepository
         await BumpRevisionAsync(connection, transaction, existing.LicenseId, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Reasigna un vínculo manual del owner (<c>owner:xxxx</c>) al equipo real que reclama la key.</summary>
+    public async Task ChangeBindingDeviceAsync(SqliteConnection connection, SqliteTransaction transaction,
+        BindingRecord existing, string deviceId, string? label, CancellationToken ct)
+    {
+        var now = TimeText.FormatUtc(_clock.GetUtcNow());
+        await using var command = connection.Command(
+            "UPDATE license_bindings SET device_id = $device, device_label = COALESCE($label, device_label), " +
+            "status = 'ACTIVE', bound_utc = $now, last_seen_utc = $now WHERE id = $id;", transaction)
+            .Add("$device", deviceId).Add("$label", label).Add("$now", now).Add("$id", existing.Id);
+        await command.RunAsync(ct).ConfigureAwait(false);
+        await BumpRevisionAsync(connection, transaction, existing.LicenseId, ct).ConfigureAwait(false);
+    }
+
     public async Task TouchBindingAsync(SqliteConnection connection, SqliteTransaction? transaction, string bindingId, CancellationToken ct)
     {
         await using var command = connection.Command(
