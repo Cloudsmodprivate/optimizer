@@ -113,7 +113,7 @@ public sealed class MainViewModel : ObservableObject
     public string ElevationHint => IsElevated
         ? "Todos los ajustes están disponibles."
         : "Pulsa aquí para reiniciar con permisos de administrador.";
-    public string Version => "v1.3.1 · Win10 22H2 / Win11";
+    public string Version => "v1.3.2 · Win10 22H2 / Win11";
 
     public HardwareSnapshot? Hardware
     {

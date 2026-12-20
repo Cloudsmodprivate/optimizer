@@ -16,9 +16,11 @@ public enum CkuKeyError
 }
 
 /// <summary>
-/// Formato CKU-XXXXX-XXXXX-XXXXX-XXXXX: prefijo CKU y veinte caracteres del alfabeto Crockford base32
-/// (sin 0, 1, I, O ni U) en cuatro bloques. Los 17 primeros forman el cuerpo (10 bytes) y los tres
-/// últimos, un CRC-15 de ese cuerpo: una key inventada o mal copiada se rechaza sin consultar al servidor.
+/// Formato CKU-XXXXX-XXXXX-XXXXX-XXXXX: prefijo CKU y veinte caracteres del alfabeto base32
+/// (sin 0, 1, I ni O) en cuatro bloques. El cliente valida estructura y alfabeto; el checksum
+/// HMAC-SHA256 (19 símbolos aleatorios + 1 de checksum) lo verifica el servidor, que es la autoridad.
+/// El cliente no conoce el secreto del checksum, por lo que no puede ni debe rechazar keys válidas
+/// del panel localmente.
 /// </summary>
 public static class CkuKey
 {
@@ -26,33 +28,25 @@ public static class CkuKey
     public const int BlockSize = 5;
     public const int Blocks = 4;
     public const int PayloadLength = BlockSize * Blocks;
-    public const int RandomBodyLength = 17;
+    public const int RandomBodyLength = 19;
     public const int ChecksumLength = PayloadLength - RandomBodyLength;
     public const int KeyIdBytes = 4;
 
-    /// <summary>Bytes del cuerpo: 17 símbolos de 5 bits son 85 bits, de los que se usan 80 (10 bytes).</summary>
-    public const int RawLength = RandomBodyLength * 5 / 8;
+    /// <summary>Bytes que representan los 17 primeros símbolos usados para el identificador local.</summary>
+    public const int RawLength = 17 * 5 / 8;
 
     public const string Alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
-    /// <summary>Tabla de 128 posiciones para leer O como 0, e I o L como 1.</summary>
-    private static readonly char[] Lookalikes = BuildLookalikeTable();
-
+    /// <summary>Solo para pruebas locales; las keys reales las emite el servidor con su checksum HMAC.</summary>
     public static string Generate()
     {
-        var body = RandomNumberGenerator.GetBytes(RawLength);
-        return Format(body);
+        var builder = new StringBuilder(PayloadLength);
+        for (var i = 0; i < PayloadLength; i++)
+            builder.Append(Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)]);
+        return FormatChars(builder.ToString());
     }
 
-    public static string Format(ReadOnlySpan<byte> raw)
-    {
-        if (raw.Length != RawLength) throw new ArgumentException($"Se esperaban {RawLength} bytes.", nameof(raw));
-
-        var body = EncodeChars(raw);
-        return FormatChars(body + ComputeChecksum(body));
-    }
-
-    /// <summary>Mayúsculas, prefijo y guiones canónicos. Una key cortada por el portapapeles se recorta al payload.</summary>
+    /// <summary>Mayúsculas, prefijo y guiones canónicos; ignora separadores visuales.</summary>
     public static string Normalize(string? key)
     {
         var text = (key ?? string.Empty).Trim().ToUpperInvariant();
@@ -61,12 +55,10 @@ public static class CkuKey
         var chars = new StringBuilder(PayloadLength);
         foreach (var c in text[Prefix.Length..])
         {
-            if (c is '-' or ' ' or '\t') continue;
-            // Sin la tabla de lookalikes para caracteres ASCII comunes: O e I/L solo se corrigen si el usuario pega la key con esas letras.
-            chars.Append(c is 'O' or 'I' or 'L' ? MapLookalike(c) : c);
+            if (char.IsWhiteSpace(c) || c is '-' or '_') continue;
+            chars.Append(c);
         }
 
-        if (chars.Length > PayloadLength) chars.Length = PayloadLength;
         return chars.Length == 0 ? Prefix : FormatChars(chars.ToString());
     }
 
@@ -93,7 +85,7 @@ public static class CkuKey
         var chars = new StringBuilder(PayloadLength);
         foreach (var c in text[Prefix.Length..])
         {
-            if (c is '-' or ' ' or '\t') continue;
+            if (char.IsWhiteSpace(c) || c is '-' or '_') continue;
             chars.Append(c);
         }
 
@@ -109,17 +101,9 @@ public static class CkuKey
             error = CkuKeyError.BadAlphabet;
             return false;
         }
-        var expected = ComputeChecksum(canonical[..RandomBodyLength]);
-        for (var position = 0; position < ChecksumLength; position++)
-        {
-            if (canonical[RandomBodyLength + position] != expected[position])
-            {
-                error = CkuKeyError.BadChecksum;
-                return false;
-            }
-        }
 
-        var keyBytes = DecodeChars(canonical[..RandomBodyLength]);
+        // El checksum HMAC lo comprueba el servidor; aquí solo se extrae el identificador estable.
+        var keyBytes = DecodeChars(canonical[..17]);
         var keyId = BinaryPrimitives.ReadUInt32BigEndian(keyBytes);
 
         payload = new CkuKeyPayload(FormatChars(canonical), keyId, keyBytes);
@@ -137,23 +121,7 @@ public static class CkuKey
         _ => string.Empty
     };
 
-    private static char[] BuildLookalikeTable()
-    {
-        var table = new char[128];
-        for (var value = 0; value < table.Length; value++)
-        {
-            table[value] = (char)value;
-        }
-
-        table['O'] = '0';
-        table['I'] = '1';
-        table['L'] = '1';
-        return table;
-    }
-
-    private static char MapLookalike(char c) => c < 128 ? Lookalikes[c] : c;
-
-    /// <summary>El alfabeto no incluye 0, 1, I, O ni U: cualquier otro carácter invalida la key.</summary>
+    /// <summary>El alfabeto no incluye 0, 1, I ni O: cualquier otro carácter invalida la key.</summary>
     private static bool IsAlphabetOnly(string chars)
     {
         foreach (var c in chars)
@@ -190,28 +158,7 @@ public static class CkuKey
         return builder.ToString().ToUpperInvariant();
     }
 
-    /// <summary>Escribe los bits de los 10 bytes en 17 símbolos; los 5 bits que sobran quedan a cero.</summary>
-    private static string EncodeChars(ReadOnlySpan<byte> raw)
-    {
-        var bits = ToBits(raw, RawLength * 8);
-        var chars = new char[RandomBodyLength];
-
-        for (var index = 0; index < chars.Length; index++)
-        {
-            var symbol = 0;
-            for (var bit = 0; bit < 5; bit++)
-            {
-                var position = (index * 5) + bit;
-                symbol = (symbol << 1) | (position < bits.Length && bits[position] ? 1 : 0);
-            }
-
-            chars[index] = Alphabet[symbol];
-        }
-
-        return new string(chars);
-    }
-
-    /// <summary>Lee los 85 bits de los 17 símbolos y devuelve los 10 bytes del cuerpo.</summary>
+    /// <summary>Lee los bits de los 17 primeros símbolos y devuelve los 10 bytes del identificador.</summary>
     private static byte[] DecodeChars(string chars)
     {
         var bits = new bool[chars.Length * 5];
@@ -237,43 +184,6 @@ public static class CkuKey
         }
 
         return bytes;
-    }
-
-    private static bool[] ToBits(ReadOnlySpan<byte> raw, int count)
-    {
-        var bits = new bool[count];
-        for (var index = 0; index < count; index++)
-        {
-            var value = raw[index / 8];
-            bits[index] = (value & (1 << (7 - (index % 8)))) != 0;
-        }
-
-        return bits;
-    }
-
-    /// <summary>CRC-15 sobre los 17 caracteres del cuerpo, escrito con tres símbolos base32.</summary>
-    private static string ComputeChecksum(string body)
-    {
-        var semilla = Encoding.ASCII.GetBytes(body + Prefix + "CLOUDMODZ:OPTIMIZER:V1");
-        var crc = 0x7FFF;
-        foreach (var octeto in semilla)
-        {
-            crc ^= octeto;
-            for (var posicion = 0; posicion < 8; posicion++)
-            {
-                var bitAlto = (crc & 0x4000) != 0;
-                crc = (crc << 1) & 0x7FFF;
-                if (bitAlto) crc ^= 0x4599;
-            }
-        }
-
-        var checksum = new char[ChecksumLength];
-        for (var position = 0; position < ChecksumLength; position++)
-        {
-            checksum[position] = Alphabet[(crc >> (5 * (ChecksumLength - 1 - position))) & 0x1F];
-        }
-
-        return new string(checksum);
     }
 }
 

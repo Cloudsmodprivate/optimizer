@@ -1,4 +1,4 @@
-# Cloud Modz Optimizer 1.3.1
+# Cloud Modz Optimizer 1.3.2
 
 Aplicación de escritorio para Windows que reúne optimización del sistema, perfiles de rendimiento,
 monitorización, recuperación y actualizaciones verificadas en una sola interfaz. El repositorio incluye
@@ -26,6 +26,12 @@ Servidor público: `https://cloudmodz-server.onrender.com`
 13. [Limitaciones conocidas](#limitaciones-conocidas)
 
 ---
+
+## Novedades 1.3.2
+
+- **Corrección de keys CKU**: el cliente rechazaba keys válidas del panel con “checksum incorrecto”
+  porque usaba un CRC local. Ahora valida formato y alfabeto, y el **checksum HMAC-SHA256 lo verifica
+  el servidor**. Las keys del panel funcionan al registrarse o renovarse desde cualquier PC.
 
 ## Novedades 1.3.1
 
@@ -237,13 +243,13 @@ Publicación completa:
 3. Crea la release en GitHub:
 
 ```powershell
-.\scripts\crear-release.ps1 -Version 1.3.1 -Notes docs\novedades-1.3.1.md
+.\scripts\crear-release.ps1 -Version 1.3.2 -Notes docs\novedades-1.3.2.md
 ```
 
 El script sube `CloudModzOptimizer.exe`, `CloudModzUpdater.exe` y `SHA256SUMS.txt`, con el cuerpo:
 
 ```
-Version: 1.3.1
+Version: 1.3.2
 SHA256: <hash del ejecutable>
 UpdaterSHA256: <hash del actualizador>
 ```

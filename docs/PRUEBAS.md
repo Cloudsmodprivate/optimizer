@@ -1,5 +1,10 @@
 # Registro de pruebas
 
+## Actualización 1.3.2 (CKU)
+
+- Cliente: el checksum HMAC-SHA256 de las keys CKU lo valida el servidor; el cliente solo valida
+  estructura, alfabeto y normalización. Corrige el rechazo erróneo de keys emitidas por el panel.
+
 ## Actualización 1.3.0 (Owner Control Center)
 
 - Compilación Release: **0 errores, 0 avisos**.

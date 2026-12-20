@@ -25,7 +25,7 @@ public sealed class HttpLicenseApiClient : ILicenseApiClient, IDisposable
         ArgumentNullException.ThrowIfNull(options);
         _base = options.Base;
         _http = http ?? new HttpClient { Timeout = options.RequestTimeout };
-        _clientVersion = clientVersion ?? "1.3.1";
+        _clientVersion = clientVersion ?? "1.3.2";
     }
 
     public bool IsConfigured => _base is not null;

@@ -12,7 +12,7 @@ namespace CloudModz.Update;
 /// </summary>
 public sealed class UpdateService
 {
-    public const string CurrentVersion = "1.3.1";
+    public const string CurrentVersion = "1.3.2";
 
     private static readonly JsonSerializerOptions Options = new()
     {

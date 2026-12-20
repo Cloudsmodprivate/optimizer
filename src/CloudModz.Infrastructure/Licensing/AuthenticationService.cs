@@ -168,6 +168,7 @@ public sealed class AuthenticationService
         LicenseKeyPayload payload = null!;
         if (!isCku && !_keys.TryValidate(normalizedKey, out payload, out var keyError))
             return AuthResult.Fail(AuthOutcome.KeyInvalid, keyError);
+        if (isCku) normalizedKey = cku.Canonical;
 
         var keyId = isCku ? cku.KeyIdHex : payload.KeyId;
         var newPlan = isCku ? LicensePlan.Lifetime : payload.Plan;

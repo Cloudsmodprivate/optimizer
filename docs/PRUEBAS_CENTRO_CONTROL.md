@@ -40,7 +40,7 @@ Owner Control Center + `OwnerKeyClaimsManualBindingAndRegistrationForBootstrapOw
 
 Se arrancó el servidor en `Development` con un directorio de datos temporal y se comprobó:
 
-- `GET /api/v1/health` → 200, versión `1.3.1`, entorno `Development`.
+- `GET /api/v1/health` → 200, versión `1.3.2`, entorno `Development`.
 - `GET /admin/` → 200, HTML con CSP `default-src 'none'; script-src 'nonce-…'; style-src 'nonce-…'; ...`.
 - `GET /admin/app.js` → 200.
 - `POST /api/v1/auth/owner-login` con `FuckFivem` / `Kata_0815` → 200, `owner: true`, 16 permisos.

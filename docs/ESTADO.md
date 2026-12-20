@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## Actualización 1.3.2
+
+- Cliente CKU corregido: el checksum HMAC-SHA256 se valida en el servidor; el cliente acepta keys
+  emitidas por el panel y solo rechaza prefijo, longitud, alfabeto o caracteres ambiguos inválidos.
+- Pruebas: 65/65 cliente y 131/131 servidor.
+
 ## Actualización 1.3.1
 
 - Pantalla de acceso: “Recordarme!” en letras blancas y texto visible (plantilla de casilla corregida).

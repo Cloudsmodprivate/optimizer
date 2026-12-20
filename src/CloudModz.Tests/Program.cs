@@ -309,39 +309,46 @@ Test("benchmark: mide datos reales del equipo y los guarda", async () =>
 
 // ---------- Claves CKU ----------
 
-Sync("CKU: una key generada se valida y conserva su identificador", () =>
+const string ServerOwnerKey = "CKU-UDYR9-A8KDH-VYEYH-YQQHF";
+
+Sync("CKU: una key real del servidor (checksum HMAC) se acepta localmente", () =>
 {
+    Check.True(CkuKey.IsCkuKey(ServerOwnerKey), "Prefijo CKU");
+    Check.True(CkuKey.TryParse(ServerOwnerKey, out var ownerPayload, out var ownerError),
+        $"La key del servidor debería validar su formato local ({ownerError}).");
+    Check.Equal(ServerOwnerKey, ownerPayload.Canonical, "Forma canónica del owner");
+    Check.True(ownerPayload.RawBytes.Length >= CkuKey.KeyIdBytes, "Bytes de identificador");
+
     for (var i = 0; i < 50; i++)
     {
         var key = CkuKey.Generate();
         Check.True(CkuKey.IsCkuKey(key), "Formato de key generada: " + key);
         Check.True(CkuKey.TryParse(key, out var payload, out var error), $"La key {key} debería ser válida ({error}).");
         Check.Equal(key, payload.Canonical, "Forma canónica");
-        Check.Equal(0, payload.RawBytes.Length % 2, "Bytes de identificador");
+        Check.True(payload.RawBytes.Length >= CkuKey.KeyIdBytes, "Bytes de identificador");
     }
 });
 
-Sync("CKU: mayúsculas, minúsculas y guiones se normalizan", () =>
+Sync("CKU: mayúsculas, minúsculas, espacios y guiones se normalizan", () =>
 {
-    var key = CkuKey.Generate();
-    var messy = " " + key.ToLowerInvariant() + " ";
+    var messy = " " + ServerOwnerKey.ToLowerInvariant() + " ";
     var ungrouped = messy.Replace("-", string.Empty, StringComparison.Ordinal);
+    var underscored = messy.Replace("-", "_");
 
     Check.True(CkuKey.TryParse(messy, out var withHyphens, out _), "Minúsculas con guiones");
     Check.True(CkuKey.TryParse(ungrouped, out var withoutHyphens, out _), "Sin guiones");
-    Check.Equal(key, withHyphens.Canonical, "Normalización con minúsculas");
-    Check.Equal(key, withoutHyphens.Canonical, "Normalización sin guiones");
+    Check.True(CkuKey.TryParse(underscored, out var withUnderscores, out _), "Con guiones bajos");
+    Check.Equal(ServerOwnerKey, withHyphens.Canonical, "Normalización con minúsculas");
+    Check.Equal(ServerOwnerKey, withoutHyphens.Canonical, "Normalización sin guiones");
+    Check.Equal(ServerOwnerKey, withUnderscores.Canonical, "Normalización con guiones bajos");
 });
 
-Sync("CKU: un carácter alterado rompe la suma de comprobación", () =>
+Sync("CKU: el checksum HMAC lo valida el servidor, no el cliente", () =>
 {
-    var key = CkuKey.Generate();
-    var chars = key.ToCharArray();
-    var index = key.Length - 3;
-    chars[index] = chars[index] == 'A' ? 'B' : 'A';
-
-    Check.False(CkuKey.TryParse(new string(chars), out _, out var error), "La key alterada no debería validar.");
-    Check.Equal(CkuKeyError.BadChecksum, error, "Motivo del rechazo");
+    var chars = ServerOwnerKey.ToCharArray();
+    chars[^1] = chars[^1] == 'A' ? 'B' : 'A';
+    Check.True(CkuKey.TryParse(new string(chars), out _, out _),
+        "El cliente no debe rechazar por checksum local una key del servidor.");
 });
 
 Sync("CKU: formato incorrecto se rechaza con su motivo", () =>
@@ -354,12 +361,17 @@ Sync("CKU: formato incorrecto se rechaza con su motivo", () =>
     Check.Equal(CkuKeyError.BadAlphabet, alphabet, "Alfabeto");
 });
 
-Sync("CKU: las letras O, I y L se leen como 0 y 1", () =>
+Sync("CKU: caracteres ambiguos 0, 1, I y O se rechazan; L y U son válidas", () =>
 {
-    var key = CkuKey.Generate();
-    var withLookalikes = key.Replace('0', 'O').Replace('1', 'I');
-    Check.True(CkuKey.TryParse(withLookalikes, out var payload, out _), "Lookalikes aceptadas");
-    Check.Equal(key, payload.Canonical, "Lookalikes normalizadas");
+    foreach (var bad in new[] { '0', '1', 'I', 'O' })
+    {
+        var candidate = ServerOwnerKey[..^1] + bad;
+        Check.False(CkuKey.TryParse(candidate, out _, out var error), $"Carácter {bad} debe rechazarse");
+        Check.Equal(CkuKeyError.BadAlphabet, error, $"Motivo para {bad}");
+    }
+
+    Check.True(CkuKey.TryParse("CKU-2345L-23456-789AB-CDEFG", out var withL, out _), "La L es parte del alfabeto");
+    Check.Equal("CKU-2345L-23456-789AB-CDEFG", withL.Canonical, "Forma canónica con L");
 });
 
 // ---------- Cuentas con servidor ----------

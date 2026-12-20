@@ -106,6 +106,8 @@ public sealed class LicensingClient
             return AuthResult.Fail(AuthOutcome.KeyInvalid, CkuKey.IsCkuKey(normalizedKey) ? CkuKey.DescribeError(ckuError) : cmzError);
         }
 
+        if (isCku) normalizedKey = cku.Canonical;
+
         if (IsServerConfigured)
         {
             var remote = await _api!.RegisterAsync(cleaned, password, normalizedKey, MachineId, cancellationToken).ConfigureAwait(false);
@@ -254,6 +256,8 @@ public sealed class LicensingClient
         {
             return AuthResult.Fail(AuthOutcome.KeyInvalid, CkuKey.IsCkuKey(normalizedKey) ? CkuKey.DescribeError(ckuError) : cmzError);
         }
+
+        if (isCku) normalizedKey = cku.Canonical;
 
         if (!_local.VerifyCredentials(userName, password))
             return AuthResult.Fail(AuthOutcome.InvalidCredentials, "Usuario o contraseña incorrectos.");
