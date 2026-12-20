@@ -16,6 +16,9 @@ Ajustes de interfaz y acceso del owner sobre la versión 1.3.0.
   en el cliente WPF, tanto iniciando sesión con su contraseña como desde la pantalla de registro.
 - El backend reconoce al owner existente, reclama el vínculo manual (`owner:…`) creado desde el panel
   en el primer equipo real del cliente y mantiene `isOwner = true`.
+- La key del owner se siembra en cada arranque del servidor guardando solo su hash SHA-256, por lo que
+  sigue disponible aunque Render reinicie el disco efímero del plan gratuito; si la key fue revocada o
+  pertenece a otra cuenta, el arranque no la resucita ni la reasigna.
 - Los vínculos activos de otras cuentas siguen protegidos: un usuario normal no puede reclamar una
   key ajena ni registrarse como owner.
 - Nueva prueba de integración del servidor: **131/131** pruebas correctas.

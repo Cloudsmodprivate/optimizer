@@ -72,6 +72,17 @@ public sealed class ControlCenterTests
         await using var factory = new ServerFactory();
         var (ownerToken, login) = await BootstrapLoginAsync(factory);
         var ownerId = login["user"]!["id"]!.GetValue<string>();
+
+        // La key exacta del owner se siembra en cada arranque (solo su hash) y se reclama al primer login.
+        var seededDevice = TestData.NewDevice();
+        var seededLogin = await factory.PostAsync("/api/v1/auth/login", new
+        {
+            userName = BootstrapUser, password = BootstrapPassword, machineId = seededDevice
+        });
+        ServerFactory.Require(seededLogin, 200, "login owner con key sembrada");
+        Assert.Equal("CKU-UDYR9-*****-*****-YQQHF", seededLogin["license"]!["keyMasked"]!.GetValue<string>());
+        Assert.Equal(seededDevice, seededLogin["license"]!["deviceId"]!.GetValue<string>());
+
         var keys = await factory.CreateKeysAsync(ownerToken, 1, 1, null, "LIFETIME", null, "Key del owner");
         var key = keys[0]!["key"]!.GetValue<string>();
         var licenseId = keys[0]!["license"]!["id"]!.GetValue<string>();

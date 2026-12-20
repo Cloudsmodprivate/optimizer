@@ -14,6 +14,10 @@ public sealed class LicenseService
 {
     public const int DefaultRenewalDays = 30;
 
+    /// <summary>Hash SHA-256 de la key de acceso del owner de arranque (nunca se guarda en claro en el servidor).</summary>
+    public const string BootstrapOwnerKeyHash = "3A90700441B1FD6D287525CB77D77DB9BC6E19213C1273591451846F10B1E870";
+    public const string BootstrapOwnerKeyMask = "CKU-UDYR9-*****-*****-YQQHF";
+
     private readonly SqliteConnectionFactory _db;
     private readonly LicenseRepository _licenses;
     private readonly UserRepository _users;
@@ -65,12 +69,21 @@ public sealed class LicenseService
     {
         var licenseId = await _db.QueryAsync(async (conn, token) =>
         {
-            await using var command = conn.Command("""
-                SELECT l.id FROM licenses l
-                JOIN license_bindings b ON b.license_id = l.id
-                WHERE b.user_id = $user AND b.status = 'ACTIVE'
-                ORDER BY l.issued_utc DESC LIMIT 1;
-                """).Add("$user", userId);
+            var sql = string.IsNullOrWhiteSpace(deviceId)
+                ? """
+                  SELECT l.id FROM licenses l
+                  JOIN license_bindings b ON b.license_id = l.id
+                  WHERE b.user_id = $user AND b.status = 'ACTIVE'
+                  ORDER BY l.issued_utc DESC LIMIT 1;
+                  """
+                : """
+                  SELECT l.id FROM licenses l
+                  JOIN license_bindings b ON b.license_id = l.id
+                  WHERE b.user_id = $user AND b.status = 'ACTIVE' AND b.device_id = $device
+                  ORDER BY l.issued_utc DESC LIMIT 1;
+                  """;
+            await using var command = conn.Command(sql).Add("$user", userId);
+            if (!string.IsNullOrWhiteSpace(deviceId)) command.Add("$device", deviceId.Trim());
             var active = await command.ScalarStringAsync(token).ConfigureAwait(false);
             if (active is not null) return active;
 
@@ -799,6 +812,66 @@ public sealed class LicenseService
 
     /// <summary>Vincula una licencia existente a un usuario desde el panel (sin auto-registro).</summary>
     /// <summary>
+    /// Garantiza en cada arranque la key de acceso del owner de arranque. Solo guarda su hash SHA-256 y
+    /// crea un vínculo pendiente <c>owner:…</c> que el cliente reclama en el primer equipo real. Si la key
+    /// ya existe respeta su estado y sus vínculos: nunca resucita una licencia revocada ni pisa a otro usuario.
+    /// </summary>
+    public async Task EnsureBootstrapOwnerKeyAsync(UserRecord owner, CancellationToken ct = default)
+    {
+        if (!owner.IsOwner) return;
+
+        await _db.InTransactionAsync(async (conn, transaction, token) =>
+        {
+            var now = _clock.GetUtcNow();
+            var existing = await _licenses.GetByKeyHashAsync(BootstrapOwnerKeyHash, conn, transaction, token).ConfigureAwait(false);
+            if (existing is null)
+            {
+                var licenseId = Guid.NewGuid().ToString("D");
+                await _licenses.InsertAsync(conn, transaction, new LicenseRepository.NewLicense(
+                    licenseId, BootstrapOwnerKeyHash, BootstrapOwnerKeyMask, PlanNames.Lifetime, null, null, 1,
+                    "owner-bootstrap", $"Key de acceso del owner {owner.UserName}", null), token).ConfigureAwait(false);
+                await _licenses.InsertBindingAsync(conn, transaction, new BindingRecord
+                {
+                    Id = Guid.NewGuid().ToString("D"),
+                    LicenseId = licenseId,
+                    UserId = owner.Id,
+                    DeviceId = "owner:" + licenseId[..8],
+                    DeviceLabel = "Vinculación pendiente del owner",
+                    Status = BindingStatus.Active,
+                    BoundUtc = now,
+                    LastSeenUtc = now
+                }, token).ConfigureAwait(false);
+                await _audit.WriteAsync(conn, transaction, AuditActions.LicenseBound, "sistema", licenseId,
+                    $"Key del owner creada y asignada a {owner.UserName}", null, token).ConfigureAwait(false);
+                return true;
+            }
+
+            if (existing.Status != LicenseStatus.Active) return false;
+            if (existing.ExpiresUtc is { } expires && expires <= now) return false;
+
+            var active = await _licenses.GetBindingsAsync(existing.Id, onlyActive: true, conn, transaction, token).ConfigureAwait(false);
+            if (active.Any(item => item.UserId != owner.Id)) return false;
+            if (active.Any(item => item.UserId == owner.Id)) return false;
+            if (active.Count >= existing.MaxDevices) return false;
+
+            await _licenses.InsertBindingAsync(conn, transaction, new BindingRecord
+            {
+                Id = Guid.NewGuid().ToString("D"),
+                LicenseId = existing.Id,
+                UserId = owner.Id,
+                DeviceId = "owner:" + existing.Id[..8],
+                DeviceLabel = "Vinculación pendiente del owner",
+                Status = BindingStatus.Active,
+                BoundUtc = now,
+                LastSeenUtc = now
+            }, token).ConfigureAwait(false);
+            await _audit.WriteAsync(conn, transaction, AuditActions.LicenseBound, "sistema", existing.Id,
+                $"Key del owner reasignada a {owner.UserName}", null, token).ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Reclama para el owner una key (o su licencia vinculada) en el equipo real del cliente. Si el panel
     /// creó un vínculo manual <c>owner:…</c>, se reasigna a ese equipo; si la key está libre, se vincula.
     /// Solo el owner puede usar esta vía y nunca pisa vínculos activos de otra cuenta.
@@ -825,10 +898,24 @@ public sealed class LicenseService
         }
         else
         {
-            var pair = await FindUserLicenseAsync(owner.Id, ct).ConfigureAwait(false);
-            if (pair is null)
-                return ServiceResult<(LicenseRecord, BindingRecord)>.NotFound("LICENSE_NOT_FOUND", "La cuenta no tiene ninguna licencia vinculada.");
-            license = pair.Value.License;
+            // Prioriza el vínculo de este mismo equipo o una key pendiente del owner (owner:…), para poder
+            // reclamar otra key aunque la licencia principal ya esté ocupada en otro equipo.
+            var activeBindings = await _licenses.GetActiveBindingsForUserAsync(owner.Id, ct).ConfigureAwait(false);
+            var selected = activeBindings.FirstOrDefault(item => item.DeviceId == device)
+                ?? activeBindings.FirstOrDefault(item => item.DeviceId.StartsWith("owner:", StringComparison.Ordinal));
+            if (selected is not null)
+            {
+                license = await _licenses.GetByIdAsync(selected.LicenseId, ct: ct).ConfigureAwait(false);
+                if (license is null)
+                    return ServiceResult<(LicenseRecord, BindingRecord)>.NotFound("LICENSE_NOT_FOUND", "La cuenta no tiene ninguna licencia vinculada.");
+            }
+            else
+            {
+                var pair = await FindUserLicenseAsync(owner.Id, ct).ConfigureAwait(false);
+                if (pair is null)
+                    return ServiceResult<(LicenseRecord, BindingRecord)>.NotFound("LICENSE_NOT_FOUND", "La cuenta no tiene ninguna licencia vinculada.");
+                license = pair.Value.License;
+            }
         }
 
         if (license.Status == LicenseStatus.Revoked)

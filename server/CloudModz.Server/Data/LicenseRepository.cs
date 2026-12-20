@@ -366,6 +366,19 @@ public sealed class LicenseRepository
     }
 
     /// <summary>Binding activo del dispositivo contra cualquier licencia (para no duplicar licencias por equipo).</summary>
+    public async Task<IReadOnlyList<BindingRecord>> GetActiveBindingsForUserAsync(string userId, CancellationToken ct = default) =>
+        await _db.QueryAsync(async (conn, token) =>
+        {
+            await using var command = conn.Command(
+                "SELECT b.id, b.license_id, b.user_id, b.device_id, b.device_label, b.status, b.bound_utc, b.last_seen_utc " +
+                "FROM license_bindings b JOIN licenses l ON l.id = b.license_id " +
+                "WHERE b.user_id = $user AND b.status = 'ACTIVE' ORDER BY l.issued_utc DESC;").Add("$user", userId);
+            var list = new List<BindingRecord>();
+            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+            while (await reader.ReadAsync(token).ConfigureAwait(false)) list.Add(MapBinding(reader));
+            return (IReadOnlyList<BindingRecord>)list;
+        }, ct).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<BindingRecord>> GetActiveBindingsForDeviceAsync(string deviceId, CancellationToken ct = default) =>
         await _db.QueryAsync(async (conn, token) =>
         {

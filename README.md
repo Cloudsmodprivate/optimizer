@@ -33,7 +33,8 @@ Servidor público: `https://cloudmodz-server.onrender.com`
   de casillas para mostrar el texto).
 - **Key del owner**: el usuario `FuckFivem` puede usar `CKU-UDYR9-A8KDH-VYEYH-YQQHF` como licencia
   de owner en el cliente, iniciando sesión o desde el registro; el backend reclama el vínculo en el
-  primer equipo real manteniendo `isOwner`.
+  primer equipo real manteniendo `isOwner`. La key se siembra en cada arranque (solo su hash SHA-256)
+  para sobrevivir a los reinicios del disco efímero de Render.
 - Pruebas del servidor: **131/131**.
 
 ## Novedades 1.3.0

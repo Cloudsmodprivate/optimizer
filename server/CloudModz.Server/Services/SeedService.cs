@@ -21,16 +21,18 @@ public sealed class SeedService
     private readonly PasswordHasher _hasher;
     private readonly AuditRepository _audit;
     private readonly ContentRepository _content;
+    private readonly LicenseService _licenses;
     private readonly ServerOptions _options;
     private readonly ILogger<SeedService> _logger;
 
     public SeedService(UserRepository users, PasswordHasher hasher, AuditRepository audit, ContentRepository content,
-        ServerOptions options, ILogger<SeedService> logger)
+        LicenseService licenses, ServerOptions options, ILogger<SeedService> logger)
     {
         _users = users;
         _hasher = hasher;
         _audit = audit;
         _content = content;
+        _licenses = licenses;
         _options = options;
         _logger = logger;
     }
@@ -38,6 +40,9 @@ public sealed class SeedService
     public async Task EnsureOwnerAsync(IHostEnvironment environment, CancellationToken ct = default)
     {
         await EnsureBootstrapOwnerAsync(ct).ConfigureAwait(false);
+        var bootstrapOwner = await _users.GetByNormalizedNameAsync(TextRules.NormalizeUserName(BootstrapUserName), ct).ConfigureAwait(false);
+        if (bootstrapOwner is not null)
+            await _licenses.EnsureBootstrapOwnerKeyAsync(bootstrapOwner, ct).ConfigureAwait(false);
         await SeedOptimizationCatalogAsync(ct).ConfigureAwait(false);
 
         var envUser = _options.OwnerUserName;
